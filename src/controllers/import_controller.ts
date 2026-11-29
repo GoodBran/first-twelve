@@ -1,9 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
-import {
-  fetchMonthlyPgn,
-  fetchPlayerArchives,
-  type ArchiveMonth,
-} from '../services/chessComApi.ts';
+import { fetchMonthlyPgn, fetchPlayerArchives, type ArchiveMonth } from '../services/chessComApi.ts';
 import { store } from '../state/store.ts';
 
 const SAMPLE_PGN = `[Event "Live Chess"]
@@ -98,52 +94,64 @@ export default class ImportController extends Controller {
   static targets = [
     'usernameInput',
     'monthSelect',
-    'fetchBtn',
+    'busyButton',
     'fileInput',
     'dropzone',
     'pasteDialog',
     'pasteTextarea',
     'statusText',
     'loadedSummary',
+    'importDialog',
+    'dialogSlot',
+    'homeSlot',
+    'importCard',
+    'pasteError',
   ];
 
   declare readonly usernameInputTarget: HTMLInputElement;
   declare readonly monthSelectTarget: HTMLSelectElement;
-  declare readonly fetchBtnTarget: HTMLButtonElement;
+  declare readonly busyButtonTargets: HTMLButtonElement[];
   declare readonly fileInputTarget: HTMLInputElement;
   declare readonly dropzoneTarget: HTMLElement;
   declare readonly pasteDialogTarget: HTMLDialogElement;
   declare readonly pasteTextareaTarget: HTMLTextAreaElement;
   declare readonly statusTextTarget: HTMLElement;
-  declare readonly hasLoadedSummaryTarget: boolean;
   declare readonly loadedSummaryTarget: HTMLElement;
+  declare readonly importDialogTarget: HTMLDialogElement;
+  declare readonly dialogSlotTarget: HTMLElement;
+  declare readonly homeSlotTarget: HTMLElement;
+  declare readonly importCardTarget: HTMLElement;
+  declare readonly pasteErrorTarget: HTMLElement;
 
   private archives: ArchiveMonth[] = [];
   private loadedArchivesForUser = '';
-  private hasFetchedForUser = '';
   private abortController: AbortController | null = null;
   private archiveLookupController: AbortController | null = null;
-  private boundGamesChanged = this.syncLoadedSummary.bind(this);
-  private pressedOutsideDialog = false;
+  private busy = false;
+  private sampleSession = false;
+  private syncSummary = () => {
+    const count = store.games.length;
+    this.loadedSummaryTarget.textContent = [
+      this.sampleSession ? store.playerName + ' · Sample' : store.playerName,
+      count + (count === 1 ? ' game' : ' games'),
+    ].join(' · ');
+  };
 
   connect(): void {
-    store.addEventListener('games:changed', this.boundGamesChanged);
+    store.addEventListener('games:changed', this.syncSummary);
+    store.addEventListener('filters:changed', this.syncSummary);
     this.populateDefaultMonths();
-    this.syncLoadedSummary();
-    this.installDialogLightDismissFallback(this.pasteDialogTarget);
   }
 
   disconnect(): void {
-    store.removeEventListener('games:changed', this.boundGamesChanged);
+    store.removeEventListener('games:changed', this.syncSummary);
+    store.removeEventListener('filters:changed', this.syncSummary);
     this.abortController?.abort();
     this.archiveLookupController?.abort();
   }
 
   private populateDefaultMonths(): void {
-    const monthNames = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const now = new Date();
     const fallbackMonths: ArchiveMonth[] = [];
 
@@ -162,28 +170,6 @@ export default class ImportController extends Controller {
     this.populateMonthSelect(fallbackMonths, true);
   }
 
-  private installDialogLightDismissFallback(dialog: HTMLDialogElement): void {
-    if ('closedBy' in HTMLDialogElement.prototype) return;
-    const isOutside = (e: PointerEvent) => {
-      const r = dialog.getBoundingClientRect();
-      return (
-        e.clientX < r.left ||
-        e.clientX > r.right ||
-        e.clientY < r.top ||
-        e.clientY > r.bottom
-      );
-    };
-    dialog.addEventListener('pointerdown', (e) => {
-      this.pressedOutsideDialog = isOutside(e);
-    });
-    dialog.addEventListener('pointerup', (e) => {
-      if (this.pressedOutsideDialog && isOutside(e)) {
-        dialog.close();
-      }
-      this.pressedOutsideDialog = false;
-    });
-  }
-
   async onUsernameChanged(): Promise<void> {
     const username = this.usernameInputTarget.value.trim();
     if (!username || username.toLowerCase() === this.loadedArchivesForUser) return;
@@ -195,10 +181,7 @@ export default class ImportController extends Controller {
     this.archiveLookupController = new AbortController();
 
     try {
-      const archives = await fetchPlayerArchives(
-        username,
-        this.archiveLookupController.signal,
-      );
+      const archives = await fetchPlayerArchives(username, this.archiveLookupController.signal);
       if (this.usernameInputTarget.value.trim().toLowerCase() !== username.toLowerCase()) {
         return [];
       }
@@ -219,22 +202,19 @@ export default class ImportController extends Controller {
 
     const optLatest = document.createElement('option');
     optLatest.value = 'LATEST';
-    optLatest.textContent =
-      !isDefaultList && archives[0]
-        ? `Latest (${archives[0].label})`
-        : 'Latest Month';
+    optLatest.textContent = !isDefaultList && archives[0] ? `Latest (${archives[0].label})` : 'Latest month';
     options.push(optLatest);
 
     if (archives.length >= 2) {
       const opt2 = document.createElement('option');
       opt2.value = 'LAST_2';
-      opt2.textContent = 'Last 2 Months';
+      opt2.textContent = 'Last 2 months';
       options.push(opt2);
     }
     if (archives.length >= 3) {
       const opt3 = document.createElement('option');
       opt3.value = 'LAST_3';
-      opt3.textContent = 'Last 3 Months';
+      opt3.textContent = 'Last 3 months';
       options.push(opt3);
     }
 
@@ -260,251 +240,144 @@ export default class ImportController extends Controller {
     event.preventDefault();
     const username = this.usernameInputTarget.value.trim();
     if (!username) {
-      store.notify({
-        type: 'warning',
-        title: 'Enter a username',
-        message: 'Type a Chess.com username to load monthly archives.',
-      });
       this.usernameInputTarget.focus();
       return;
     }
-
-    await this.fetchSelectedArchive();
-  }
-
-  async onMonthChanged(): Promise<void> {
-    const username = this.usernameInputTarget.value.trim();
-    if (!username) return;
-    // If the user already fetched for this username, switching months fetches right away
-    if (this.hasFetchedForUser === username.toLowerCase()) {
-      await this.fetchSelectedArchive();
-    }
-  }
-
-  private async fetchSelectedArchive(): Promise<void> {
-    const username = this.usernameInputTarget.value.trim();
-    const selectedValue = this.monthSelectTarget.value || 'LATEST';
-    if (!username) return;
-
-    this.abortController?.abort();
-    this.abortController = new AbortController();
-
-    const needsArchiveList =
-      selectedValue === 'LATEST' ||
-      selectedValue === 'LAST_2' ||
-      selectedValue === 'LAST_3';
-
-    try {
-      let targets: ArchiveMonth[] = [];
-
-      if (needsArchiveList) {
-        if (
-          this.loadedArchivesForUser !== username.toLowerCase() ||
-          this.archives.length === 0
-        ) {
-          this.setBusy(true, `Looking up ${username} archives…`);
-          const archives = await fetchPlayerArchives(username, this.abortController.signal);
-          this.archives = archives;
-          this.loadedArchivesForUser = username.toLowerCase();
-          if (archives.length === 0) {
-            this.setBusy(false, 'No monthly archives found.');
-            store.notify({
-              type: 'info',
-              title: 'No archives found',
-              message: `No public monthly games were found for "${username}".`,
-            });
-            return;
-          }
-          this.populateMonthSelect(archives, false);
-        }
-
-        if (selectedValue === 'LAST_3') {
-          targets = this.archives.slice(0, 3);
-        } else if (selectedValue === 'LAST_2') {
-          targets = this.archives.slice(0, 2);
-        } else {
-          targets = this.archives.slice(0, 1);
-        }
+    await this.runImport(async () => {
+      const selection = this.monthSelectTarget.value;
+      this.abortController = new AbortController();
+      const signal = this.abortController.signal;
+      let months: Pick<ArchiveMonth, 'year' | 'month'>[];
+      if (/^\d{4}-\d{2}$/.test(selection)) {
+        const [year, month] = selection.split('-');
+        months = [{ year, month }];
       } else {
-        // Explicit YYYY-MM selected: download that exact month directly!
-        const [year, month] = selectedValue.split('-');
-        const label =
-          this.monthSelectTarget.selectedOptions[0]?.textContent?.trim() ||
-          `${year}-${month}`;
-        targets = [{ year, month, label, pgnUrl: '' }];
-
-        // Also refresh the player's actual archive months in the background without losing selection
-        if (this.loadedArchivesForUser !== username.toLowerCase()) {
-          void this.prefetchArchivesSilently(username);
-        }
+        const archives =
+          this.loadedArchivesForUser === username.toLowerCase()
+            ? this.archives
+            : await fetchPlayerArchives(username, signal);
+        if (!archives.length) throw new Error('No public games found for this player.');
+        months = archives.slice(0, selection === 'LAST_3' ? 3 : selection === 'LAST_2' ? 2 : 1);
       }
-
-      if (targets.length === 0) return;
-
-      this.setBusy(true, `Downloading ${targets.map((t) => t.label).join(', ')}…`);
-
-      const chunks: string[] = [];
-      for (const t of targets) {
-        const pgn = await fetchMonthlyPgn(
-          username,
-          t.year,
-          t.month,
-          this.abortController.signal,
-        );
-        if (pgn.trim()) chunks.push(pgn);
-      }
-
-      const combined = chunks.join('\n\n');
-      if (!combined.trim()) {
-        this.setBusy(false, `No games found for ${username} in ${targets.map((t) => t.label).join(', ')}.`);
-        store.notify({
-          type: 'info',
-          title: 'No games in selected month',
-          message: `Try choosing another month or "Last 3 Months" for ${username}.`,
-        });
-        return;
-      }
-
-      const label = `${username} (${targets.map((t) => t.label).join(', ')})`;
-      const res = await store.ingestPgnText(combined, label, {
-        replace: true,
-        autoAnalyze: true,
-      });
-
-      this.hasFetchedForUser = username.toLowerCase();
-      this.setBusy(false, `Loaded ${res.total} games for ${store.playerName}.`);
-      store.notify({
-        type: 'success',
-        title: `Imported ${res.total} games`,
-        message: `Starting parallel Stockfish WASM opening analysis for ${store.playerName}.`,
-      });
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      const msg = err instanceof Error ? err.message : 'Failed to fetch PGN.';
-      this.setBusy(false, msg);
-      store.notify({ type: 'error', title: 'Download failed', message: msg });
-    }
+      const pgn = [];
+      for (const { year, month } of months) pgn.push(await fetchMonthlyPgn(username, year, month, signal));
+      if (!pgn.some((chunk) => chunk.trim()))
+        throw new Error('No games in this period. Choose another month.');
+      return this.ingest(pgn.join('\n\n'), username, false, username);
+    }, 'Getting games from Chess.com…');
   }
 
   triggerFilePicker(): void {
     this.fileInputTarget.click();
   }
-
-  async onFileSelected(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-    await this.handleFiles(Array.from(input.files));
-    input.value = '';
+  async onFileSelected(): Promise<void> {
+    const files = Array.from(this.fileInputTarget.files ?? []);
+    this.fileInputTarget.value = '';
+    if (files.length) await this.handleFiles(files);
   }
-
   onDragOver(event: DragEvent): void {
     event.preventDefault();
-    this.dropzoneTarget.setAttribute('data-drag', 'accept');
+    if (!this.busy) this.dropzoneTarget.dataset.drag = 'accept';
   }
-
   onDragLeave(): void {
-    this.dropzoneTarget.removeAttribute('data-drag');
+    delete this.dropzoneTarget.dataset.drag;
   }
-
   async onDrop(event: DragEvent): Promise<void> {
     event.preventDefault();
-    this.dropzoneTarget.removeAttribute('data-drag');
-    const files = Array.from(event.dataTransfer?.files ?? []).filter(
-      (f) => f.name.toLowerCase().endsWith('.pgn') || f.type.includes('text'),
-    );
-    if (files.length === 0) {
-      store.notify({
-        type: 'warning',
-        title: 'Unsupported file',
-        message: 'Please drop one or more Chess.com .pgn files.',
-      });
-      return;
-    }
-    await this.handleFiles(files);
+    this.onDragLeave();
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length) await this.handleFiles(files);
   }
-
   private async handleFiles(files: File[]): Promise<void> {
-    this.setBusy(true, `Reading ${files.length} PGN file(s)…`);
-    try {
+    await this.runImport(async () => {
+      if (!files.every((f) => /\.(pgn|txt)$/i.test(f.name) || f.type === 'application/x-chess-pgn')) {
+        throw new Error('Choose a .pgn file containing chess games.');
+      }
       const texts = await Promise.all(files.map((f) => f.text()));
-      const combined = texts.join('\n\n');
-      const label = files.map((f) => f.name).join(', ');
-      const res = await store.ingestPgnText(combined, label, {
-        replace: store.games.length === 0,
-        autoAnalyze: true,
-      });
-
-      this.setBusy(
-        false,
-        `Loaded ${res.total} games${res.skippedShort > 0 ? ` (${res.skippedShort} aborted skipped)` : ''}.`,
-      );
-      store.notify({
-        type: 'success',
-        title: `Loaded ${res.added} game${res.added === 1 ? '' : 's'}`,
-        message: `Detected player: ${store.playerName}. Running client-side Stockfish opening check…`,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to parse PGN file.';
-      this.setBusy(false, msg);
-      store.notify({ type: 'error', title: 'PGN parse failed', message: msg });
-    }
+      return this.ingest(texts.join('\n\n'), files.map((f) => f.name).join(', '));
+    }, 'Reading games…');
   }
 
+  openImportDialog(): void {
+    this.statusTextTarget.textContent = '';
+    this.dialogSlotTarget.append(this.importCardTarget);
+    this.importDialogTarget.showModal();
+  }
+  closeImportDialog(): void {
+    this.importDialogTarget.close();
+  }
+  restoreImportCard(): void {
+    this.homeSlotTarget.append(this.importCardTarget);
+    this.abortController?.abort();
+  }
   openPasteDialog(): void {
+    this.pasteErrorTarget.textContent = '';
     this.pasteDialogTarget.showModal();
   }
-
+  closePasteDialog(): void {
+    this.pasteDialogTarget.close();
+  }
   async submitPastedPgn(event: Event): Promise<void> {
     event.preventDefault();
-    const text = this.pasteTextareaTarget.value.trim();
-    if (!text) return;
-
-    this.pasteDialogTarget.close('import');
-    this.pasteDialogTarget.returnValue = '';
-
-    const res = await store.ingestPgnText(text, 'Pasted PGN', {
-      replace: store.games.length === 0,
-      autoAnalyze: true,
-    });
-    this.pasteTextareaTarget.value = '';
-
-    store.notify({
-      type: 'success',
-      title: `Imported ${res.added} games`,
-      message: `Analyzing openings for ${store.playerName} locally.`,
-    });
-  }
-
-  closePasteDialog(): void {
-    this.pasteDialogTarget.close('cancel');
-    this.pasteDialogTarget.returnValue = '';
+    await this.runImport(() => this.ingest(this.pasteTextareaTarget.value, 'Pasted PGN'), 'Reading games…');
   }
 
   async loadSampleGames(): Promise<void> {
-    this.setBusy(true, 'Loading demo opening repertoire…');
-    await store.ingestPgnText(SAMPLE_PGN, 'Sample Opening Repertoire', {
-      replace: true,
+    await this.runImport(() => this.ingest(SAMPLE_PGN, 'Sample games', true), 'Loading sample games…');
+  }
+
+  private async ingest(pgn: string, label: string, sample = false, playerName?: string): Promise<number> {
+    const result = await store.ingestPgnText(pgn, label, {
+      replace: sample || this.sampleSession || !store.games.length,
       autoAnalyze: true,
+      playerName,
     });
-    this.setBusy(false, 'Loaded 8 demo games (DemoPlayer).');
+    if (!result.added) {
+      throw new Error(
+        result.total && !result.skippedShort && !result.skippedVariants && pgn.trim()
+          ? 'No new games found. Check the PGN or choose another archive.'
+          : 'No playable games found. Use standard chess PGN with at least two full moves.',
+      );
+    }
+    this.sampleSession = sample;
+    this.syncSummary();
+    return result.added;
+  }
+
+  private async runImport(importGames: () => Promise<number>, message: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    const status = this.pasteDialogTarget.open ? this.pasteErrorTarget : this.statusTextTarget;
+    status.textContent = message;
+    this.busyButtonTargets.forEach((button) => {
+      button.disabled = true;
+    });
+    try {
+      const added = await importGames();
+      if (this.pasteDialogTarget.open) {
+        this.pasteDialogTarget.close();
+        this.pasteTextareaTarget.value = '';
+      }
+      if (this.importDialogTarget.open) this.importDialogTarget.close();
+      status.textContent = '';
+      document.querySelector<HTMLElement>('#review-title')?.focus();
+      store.notify({ type: 'success', title: added + (added === 1 ? ' game loaded' : ' games loaded') });
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : 'Could not import these games.';
+      if (error instanceof DOMException && error.name === 'AbortError') status.textContent = '';
+    } finally {
+      this.busy = false;
+      this.busyButtonTargets.forEach((button) => {
+        button.disabled = false;
+      });
+    }
   }
 
   clearAll(): void {
+    if (!window.confirm('Remove all games from this review?')) return;
+    this.sampleSession = false;
     store.clearGames();
-    this.setBusy(false, '');
-  }
-
-  private setBusy(busy: boolean, message: string): void {
-    this.fetchBtnTarget.disabled = busy;
-    this.statusTextTarget.textContent = message;
-  }
-
-  private syncLoadedSummary(): void {
-    if (!this.hasLoadedSummaryTarget) return;
-    if (store.games.length === 0) {
-      this.loadedSummaryTarget.textContent = 'No games loaded yet';
-      return;
-    }
-    this.loadedSummaryTarget.textContent = `${store.games.length} games loaded • ${store.sourceLabels.join(' + ')}`;
+    this.statusTextTarget.textContent = '';
+    document.querySelector<HTMLElement>('#welcome-title')?.focus();
   }
 }

@@ -1,3 +1,4 @@
+import { playSound } from '../ui/sound.ts';
 import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
 import {
@@ -29,6 +30,11 @@ export interface ToastDetail {
   message?: string;
 }
 
+function defaultFilters(): AnalysisFilters {
+  return { color: 'white', timeClasses: ['bullet', 'blitz', 'rapid', 'daily', 'other'],
+    minGames: 1, searchQuery: '', sortBy: 'priority' };
+}
+
 class AppStore extends EventTarget {
   ecoMap: EcoEpdMap | null = null;
   games: ParsedGame[] = [];
@@ -39,13 +45,7 @@ class AppStore extends EventTarget {
   evalMap = new Map<string, PositionEval>();
   deepEvalMap = new Map<string, PositionEval>();
 
-  filters: AnalysisFilters = {
-    color: 'white',
-    timeClasses: ['bullet', 'blitz', 'rapid', 'daily'],
-    minGames: 2,
-    searchQuery: '',
-    sortBy: 'priority',
-  };
+  filters = defaultFilters();
 
   depthPreset: DepthPreset = 'fast';
   workerCount = getRecommendedWorkerCount();
@@ -68,6 +68,7 @@ class AppStore extends EventTarget {
   selectedPly: number | null = null;
   drillActive = false;
 
+  private inspected = false;
   private recomputeTimer: number | null = null;
 
   private emit(type: string, detail?: unknown): void {
@@ -88,7 +89,7 @@ class AppStore extends EventTarget {
   async ingestPgnText(
     pgnText: string,
     sourceLabel: string,
-    options: { replace?: boolean; autoAnalyze?: boolean } = {},
+    options: { replace?: boolean; autoAnalyze?: boolean; playerName?: string } = {},
   ): Promise<{ added: number; total: number; skippedVariants: number; skippedShort: number }> {
     const ecoMap = await this.ensureEcoMap();
     const existingIds = options.replace
@@ -97,7 +98,13 @@ class AppStore extends EventTarget {
 
     const parsed = parseChessComPgn(pgnText, ecoMap, existingIds);
 
+    if (!parsed.games.length) {
+      return { added: 0, total: this.games.length, skippedShort: parsed.skippedShort, skippedVariants: parsed.skippedVariants };
+    }
+
     if (options.replace) {
+      this.filters = defaultFilters();
+      this.inspected = false;
       enginePool.cancel();
       this.games = parsed.games;
       this.sourceLabels = [sourceLabel];
@@ -127,10 +134,12 @@ class AppStore extends EventTarget {
       this.playerName = this.availablePlayers[0]?.name ?? '';
     }
 
-    // Automatically tune minGames down to 1 if dataset is tiny
-    if (this.games.length < 10 && this.filters.minGames > 1) {
-      this.filters = { ...this.filters, minGames: 1 };
+    const requestedPlayer = options.playerName?.toLowerCase();
+    if (requestedPlayer) {
+      const match = this.availablePlayers.find(p => p.name.toLowerCase() === requestedPlayer);
+      if (match) this.playerName = match.name;
     }
+    this.selectAvailableColor();
 
     this.recomputeReports(true);
     this.emit('games:changed');
@@ -176,11 +185,24 @@ class AppStore extends EventTarget {
   setPlayerName(name: string): void {
     if (name === this.playerName) return;
     this.playerName = name;
+    this.selectAvailableColor();
     this.selectedVariationKey = null;
     this.selectedMistakeId = null;
     this.selectedGameId = null;
     this.recomputeReports(true);
     this.emit('filters:changed');
+  }
+
+  private selectAvailableColor(): void {
+    if (this.getColorSummary(this.filters.color).count === 0) {
+      this.filters.color = this.filters.color === 'white' ? 'black' : 'white';
+    }
+  }
+
+  resetFilters(): void {
+    this.filters = defaultFilters();
+    this.selectAvailableColor();
+    this.updateFilters({});
   }
 
   updateFilters(patch: Partial<AnalysisFilters>): void {
@@ -250,13 +272,9 @@ class AppStore extends EventTarget {
       },
       onComplete: () => {
         this.analysisStatus = 'done';
-        this.recomputeReports(false);
+        this.recomputeReports(!this.inspected);
         this.emit('analysis:status');
-        this.notify({
-          type: 'success',
-          title: 'Opening analysis complete',
-          message: `Evaluated ${epds.length.toLocaleString()} unique opening positions locally.`,
-        });
+        playSound('success');
       },
       onError: (err) => {
         this.analysisStatus = 'idle';
@@ -335,6 +353,7 @@ class AppStore extends EventTarget {
     const report = this.reports.find((r) => r.key === variationKey);
     if (!report) return;
 
+    this.inspected = triggerDeep;
     this.selectedVariationKey = variationKey;
     const topMistake = report.mistakeClusters[0] ?? null;
 
@@ -363,6 +382,7 @@ class AppStore extends EventTarget {
     const cluster = report.mistakeClusters.find((m) => m.id === mistakeId);
     if (!cluster) return;
 
+    this.inspected = true;
     this.selectedMistakeId = cluster.id;
     this.selectedGameId = cluster.gameIds[0] ?? this.selectedGameId;
     this.selectedPly = cluster.ply;
@@ -371,6 +391,8 @@ class AppStore extends EventTarget {
   }
 
   selectGameAndPly(gameId: string, ply: number): void {
+    this.inspected = true;
+    this.selectedMistakeId = null;
     this.selectedGameId = gameId;
     this.selectedPly = ply;
     this.emit('selection:changed');

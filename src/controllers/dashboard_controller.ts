@@ -11,6 +11,7 @@ const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string }> = [
   { id: 'blitz', label: 'Blitz' },
   { id: 'bullet', label: 'Bullet' },
   { id: 'daily', label: 'Daily' },
+  { id: 'other', label: 'Other' },
 ];
 
 export default class DashboardController extends Controller {
@@ -29,7 +30,6 @@ export default class DashboardController extends Controller {
     'practiceCount',
     'practiceList',
     'treeContainer',
-    'summaryHeadline',
   ];
 
   declare readonly emptyStateTarget: HTMLElement;
@@ -46,7 +46,6 @@ export default class DashboardController extends Controller {
   declare readonly practiceCountTarget: HTMLElement;
   declare readonly practiceListTarget: HTMLElement;
   declare readonly treeContainerTarget: HTMLElement;
-  declare readonly summaryHeadlineTarget: HTMLElement;
 
   private boundRender = this.renderAll.bind(this);
 
@@ -114,8 +113,7 @@ export default class DashboardController extends Controller {
     const isWhite = store.filters.color === 'white';
     this.whiteBtnTarget.setAttribute('aria-pressed', String(isWhite));
     this.blackBtnTarget.setAttribute('aria-pressed', String(!isWhite));
-    this.applyColorToggleStyles(this.whiteBtnTarget, isWhite);
-    this.applyColorToggleStyles(this.blackBtnTarget, !isWhite);
+    this.searchInputTarget.value = store.filters.searchQuery;
 
     // Controls sync
     this.minGamesInputTarget.value = String(store.filters.minGames);
@@ -147,38 +145,12 @@ export default class DashboardController extends Controller {
     const reports = store.reports;
     this.practiceCountTarget.textContent = String(reports.length);
 
-    // Top actionable headline (prefer actual weak/shaky openings over solid lines)
-    const topWeak =
-      reports.find((r) => r.health === 'weak') ??
-      reports.find((r) => r.health === 'shaky') ??
-      reports[0] ??
-      null;
-    if (topWeak) {
-      const dropText =
-        topWeak.avgPeakDrop !== null
-          ? ` (-${Math.round(topWeak.avgPeakDrop)}% avg opening drop across ${topWeak.gameCount} games)`
-          : ` (${Math.round(topWeak.scoreRate * 100)}% score across ${topWeak.gameCount} games)`;
-      render(
-        html`
-          <span class="font-medium text-neutral-500 dark:text-neutral-400">Top focus as ${store.filters.color}:</span>
-          <strong class="font-semibold text-neutral-900 dark:text-white">${topWeak.opening.fullName}</strong>
-          <span class="font-mono text-xs text-rose-600 dark:text-rose-400">${dropText}</span>
-        `,
-        this.summaryHeadlineTarget,
-      );
-    } else {
-      render(
-        html`<span class="text-neutral-500 dark:text-neutral-400">Adjust filters to view variations.</span>`,
-        this.summaryHeadlineTarget,
-      );
-    }
-
     // Panel 1: Ranked "Needs Practice Most" cards (keyed repeat for zero flicker!)
     if (reports.length === 0) {
       render(
         html`
           <div class="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
-            No variations with ${store.filters.minGames}+ games match your filters. Try lowering Min Games to 1+.
+            No matching openings. <button class="text-button" @click=${() => store.resetFilters()}>Reset filters</button>
           </div>
         `,
         this.practiceListTarget,
@@ -194,7 +166,7 @@ export default class DashboardController extends Controller {
                 renderPracticeCard(
                   r,
                   r.key === store.selectedVariationKey,
-                  (key) => store.selectVariation(key, true),
+                  (key) => this.inspect(key),
                 ),
             )}
           </ul>
@@ -206,15 +178,16 @@ export default class DashboardController extends Controller {
     // Panel 2: 3-Level Opening Hierarchy Tree (Rails Blocks tree_view)
     render(
       renderOpeningTree(store.openingTree, store.selectedVariationKey, (key) =>
-        store.selectVariation(key, true),
+        this.inspect(key),
       ),
       this.treeContainerTarget,
     );
   }
 
-  private applyColorToggleStyles(btn: HTMLButtonElement, active: boolean): void {
-    btn.className = active
-      ? 'flex items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-neutral-900 shadow-xs ring-1 ring-neutral-200 dark:bg-neutral-700 dark:text-white dark:ring-neutral-600'
-      : 'flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200';
+  private inspect(key: string): void {
+    store.selectVariation(key);
+    if (matchMedia('(max-width: 790px)').matches) {
+      document.querySelector<HTMLElement>('#inspector')?.focus();
+    }
   }
 }

@@ -7,7 +7,7 @@ import { store } from '../state/store.ts';
 export default class AnalysisController extends Controller {
   static targets = [
     'bar',
-    'workerBadge',
+    'statusLabel',
     'playerSelect',
     'depthSelect',
     'startBtn',
@@ -20,7 +20,7 @@ export default class AnalysisController extends Controller {
   ];
 
   declare readonly barTarget: HTMLElement;
-  declare readonly workerBadgeTarget: HTMLElement;
+  declare readonly statusLabelTarget: HTMLElement;
   declare readonly playerSelectTarget: HTMLSelectElement;
   declare readonly depthSelectTarget: HTMLSelectElement;
   declare readonly startBtnTarget: HTMLButtonElement;
@@ -49,7 +49,10 @@ export default class AnalysisController extends Controller {
 
   onPlayerChange(event: Event): void {
     const val = (event.currentTarget as HTMLSelectElement).value;
+    const wasAnalyzing = store.analysisStatus === 'running' || store.analysisStatus === 'done';
+    store.cancelAnalysis();
     store.setPlayerName(val);
+    if (wasAnalyzing) void store.startAnalysis();
   }
 
   onDepthChange(event: Event): void {
@@ -78,6 +81,8 @@ export default class AnalysisController extends Controller {
   }
 
   async clearCache(): Promise<void> {
+    if (!window.confirm('Clear saved position evaluations from this browser?')) return;
+    store.cancelAnalysis();
     await evalCache.clear();
     store.evalMap.clear();
     store.deepEvalMap.clear();
@@ -93,25 +98,13 @@ export default class AnalysisController extends Controller {
     const hasGames = store.games.length > 0;
     this.barTarget.hidden = !hasGames;
 
-    // Update worker pill in header
-    const statusDot =
-      store.analysisStatus === 'running'
-        ? 'bg-emerald-400 animate-pulse'
-        : store.analysisStatus === 'done'
-          ? 'bg-emerald-500'
-          : 'bg-neutral-400';
-    this.workerBadgeTarget.innerHTML = '';
-    const dot = document.createElement('span');
-    dot.className = `size-2 rounded-full ${statusDot}`;
-    dot.setAttribute('aria-hidden', 'true');
-    const txt = document.createElement('span');
-    txt.textContent = `${store.workerCount} WASM Workers • 100% Local`;
-    this.workerBadgeTarget.replaceChildren(dot, txt);
+    const labels = { idle: 'Ready to analyze', running: 'Analyzing openings', paused: 'Analysis paused', done: 'Analysis complete' };
+    this.statusLabelTarget.textContent = labels[store.analysisStatus];
 
     if (!hasGames) return;
 
     // Sync player dropdown
-    const playerOptions = store.availablePlayers.slice(0, 20).map((p) => {
+    const playerOptions = store.availablePlayers.map((p) => {
       const opt = document.createElement('option');
       opt.value = p.name;
       opt.textContent = `${p.name} (${p.count})`;
@@ -124,12 +117,9 @@ export default class AnalysisController extends Controller {
     const running = store.analysisStatus === 'running';
     const paused = store.analysisStatus === 'paused';
 
-    this.startBtnTarget.hidden = running;
-    this.startBtnTarget.textContent = paused
-      ? 'Resume Analysis'
-      : store.analysisStatus === 'done'
-        ? 'Re-analyze Openings'
-        : 'Analyze with Stockfish';
+    this.depthSelectTarget.disabled = running || paused;
+    this.startBtnTarget.hidden = running || paused;
+    this.startBtnTarget.textContent = store.analysisStatus === 'done' ? 'Analyze again' : 'Analyze';
 
     this.pauseBtnTarget.hidden = !running && !paused;
     this.pauseBtnTarget.textContent = paused ? 'Resume' : 'Pause';
@@ -152,20 +142,8 @@ export default class AnalysisController extends Controller {
     this.progressBarTarget.max = Math.max(1, p.total);
     this.progressBarTarget.value = p.completed;
 
-    if (store.analysisStatus === 'done') {
-      this.progressLabelTarget.textContent = `Evaluated ${p.total.toLocaleString()} unique opening positions (${pct}%)`;
-      this.progressMetaTarget.textContent =
-        p.cachedHits > 0 ? `${p.cachedHits} instant IndexedDB cache hits` : 'Saved to local browser cache';
-    } else if (store.analysisStatus === 'paused') {
-      this.progressLabelTarget.textContent = `Paused at ${p.completed} / ${p.total} positions (${pct}%)`;
-      this.progressMetaTarget.textContent = 'Click Resume to continue';
-    } else {
-      this.progressLabelTarget.textContent = `Analyzing opening positions: ${p.completed} / ${p.total} (${pct}%)`;
-      const parts: string[] = [];
-      if (p.cachedHits > 0) parts.push(`${p.cachedHits} cached`);
-      if (p.posPerSec > 0) parts.push(`${p.posPerSec.toFixed(1)} pos/s`);
-      if (p.etaSec !== null && p.etaSec > 0) parts.push(`~${p.etaSec}s left`);
-      this.progressMetaTarget.textContent = parts.join(' • ') || 'Warming up WASM workers…';
-    }
+    this.progressLabelTarget.textContent = p.completed.toLocaleString() + ' of ' + p.total.toLocaleString() + ' positions';
+    this.progressMetaTarget.textContent = store.analysisStatus === 'running' && p.etaSec
+      ? pct + '% · ~' + p.etaSec + 's left' : pct + '%';
   }
 }

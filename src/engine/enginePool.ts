@@ -33,10 +33,11 @@ export class StockfishEnginePool {
   private workers: StockfishWorkerClient[] = [];
   private inspectorWorker: StockfishWorkerClient | null = null;
   private inspectorRequestId = 0;
+  private inspectorJob: Promise<PositionEval> | null = null;
 
   private running = false;
   private paused = false;
-  private cancelled = false;
+  private batchId = 0;
   private pauseResumeGate: { promise: Promise<void>; resolve: () => void } | null = null;
 
   constructor(private workerCount = getRecommendedWorkerCount()) {}
@@ -73,7 +74,7 @@ export class StockfishEnginePool {
     this.cancel();
     this.running = true;
     this.paused = false;
-    this.cancelled = false;
+    const id = this.batchId;
 
     const total = epds.length;
     if (total === 0) {
@@ -93,7 +94,7 @@ export class StockfishEnginePool {
     try {
       // 1. Hydrate from IndexedDB cache first
       const cached = await evalCache.getMany(epds, depth);
-      if (this.cancelled) return;
+      if (id !== this.batchId) return;
 
       const queue: string[] = [];
       let completed = 0;
@@ -126,17 +127,17 @@ export class StockfishEnginePool {
 
       // 2. Spin up N parallel single-threaded WASM workers
       const pool = await this.ensureWorkers();
-      if (this.cancelled) return;
+      if (id !== this.batchId) return;
 
       let cursor = 0;
       let computedThisRun = 0;
       const startTime = performance.now();
 
       const workerLoop = async (worker: StockfishWorkerClient) => {
-        while (!this.cancelled) {
+        while (id === this.batchId) {
           if (this.paused && this.pauseResumeGate) {
             await this.pauseResumeGate.promise;
-            if (this.cancelled) break;
+            if (id !== this.batchId) break;
           }
 
           const idx = cursor++;
@@ -145,7 +146,7 @@ export class StockfishEnginePool {
           const epd = queue[idx];
           try {
             const evalResult = await worker.evaluate(epd, depth, 1);
-            if (this.cancelled) break;
+            if (id !== this.batchId) break;
 
             computedThisRun++;
             completed++;
@@ -166,7 +167,7 @@ export class StockfishEnginePool {
               etaSec,
             });
           } catch (err) {
-            if (this.cancelled) break;
+            if (id !== this.batchId) break;
             if (err instanceof DOMException && err.name === 'AbortError') break;
             // Skip malformed position without killing entire batch
             completed++;
@@ -176,7 +177,7 @@ export class StockfishEnginePool {
 
       await Promise.all(pool.map((w) => workerLoop(w)));
 
-      if (!this.cancelled) {
+      if (id === this.batchId) {
         this.running = false;
         callbacks.onProgress({
           completed: total,
@@ -189,8 +190,8 @@ export class StockfishEnginePool {
         callbacks.onComplete();
       }
     } catch (err) {
-      this.running = false;
-      if (!this.cancelled) {
+      if (id === this.batchId) {
+        this.running = false;
         callbacks.onError(err instanceof Error ? err : new Error(String(err)));
       }
     }
@@ -211,15 +212,13 @@ export class StockfishEnginePool {
   }
 
   cancel(): void {
-    this.cancelled = true;
+    this.batchId++;
+    if (this.running) this.disposeBatchWorkers();
     this.running = false;
     if (this.paused) {
       this.paused = false;
       this.pauseResumeGate?.resolve();
       this.pauseResumeGate = null;
-    }
-    for (const w of this.workers) {
-      w.stopCurrent();
     }
   }
 
@@ -232,19 +231,23 @@ export class StockfishEnginePool {
     multiPv = 3,
   ): Promise<PositionEval | null> {
     const reqId = ++this.inspectorRequestId;
-    if (!this.inspectorWorker) {
-      this.inspectorWorker = new StockfishWorkerClient();
-    } else {
-      this.inspectorWorker.stopCurrent();
+    if (this.inspectorJob) {
+      this.inspectorWorker?.stopCurrent();
+      await this.inspectorJob.catch(() => null);
+      if (reqId !== this.inspectorRequestId) return null;
     }
-
+    this.inspectorWorker ??= new StockfishWorkerClient();
+    const job = this.inspectorWorker.evaluate(epd, depth, multiPv);
+    this.inspectorJob = job;
     try {
-      const result = await this.inspectorWorker.evaluate(epd, depth, multiPv);
+      const result = await job;
       if (reqId !== this.inspectorRequestId) return null;
       void evalCache.put(result);
       return result;
     } catch {
       return null;
+    } finally {
+      if (this.inspectorJob === job) this.inspectorJob = null;
     }
   }
 

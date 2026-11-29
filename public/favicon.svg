@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<title>First Twelve knight</title>
+<rect width="16" height="16" rx="3" fill="#234638"/>
+<polygon fill="#F8F2DC" points="6,2 8,3 10,3 13,7 13,12 5,12 5,11 9,7 5,9 2,8 3,6 6,3"/>
+<polygon fill="#D0AF65" points="8,3 10,3 13,7 13,12 11,12 11,7"/>
+<rect x="5" y="5" width="1" height="1" fill="#234638"/>
+<polygon fill="#F8F2DC" points="4,13 13,13 14,14 3,14"/>
+</svg>

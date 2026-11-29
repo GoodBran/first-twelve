@@ -9,14 +9,14 @@ export function renderEvalChart(
   if (!analysis || analysis.moves.length === 0) {
     return html`
       <div class="flex h-28 items-center justify-center rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 text-xs text-neutral-500 dark:text-neutral-400">
-        Run Stockfish analysis to view the Moves 1–12 opening evaluation curve.
+        Win chances appear after analysis.
       </div>
     `;
   }
 
   const width = 360;
   const height = 104;
-  const padX = 18;
+  const padX = 34;
   const padY = 12;
   const plotW = width - padX * 2;
   const plotH = height - padY * 2;
@@ -42,7 +42,6 @@ export function renderEvalChart(
 
   const activePoint =
     points.find((p) => p.move.ply === selectedPly) ??
-    points.find((p) => p.move.ply === analysis.worstMistake?.ply) ??
     null;
 
   const maxMoveNum = moves[moves.length - 1]?.moveNumber ?? 12;
@@ -51,13 +50,13 @@ export function renderEvalChart(
     <figure class="space-y-1.5">
       <div class="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
         <figcaption class="font-medium text-neutral-700 dark:text-neutral-300">
-          Opening Win% Curve (Moves 2–${maxMoveNum})
+          Win chance · moves 2–${maxMoveNum}
         </figcaption>
-        <span class="font-mono text-[10px]">Click any dot to inspect</span>
+
       </div>
       <div class="rounded-lg border border-neutral-200 bg-neutral-50/80 p-1.5 dark:border-neutral-800 dark:bg-neutral-950/60">
         <svg
-          role="img"
+          role="group"
           aria-label="Opening winning probability curve across moves 2 to ${maxMoveNum}"
           viewBox="0 0 ${width} ${height}"
           class="h-24 w-full overflow-visible"
@@ -83,9 +82,11 @@ export function renderEvalChart(
               stroke-dasharray="3 3"
               stroke-width="1"
             />
-            <text x="2" y=${midY + 3} font-size="8" fill="currentColor" opacity="0.45">0.0</text>
-            <text x="2" y=${padY + 6} font-size="8" fill="#10b981" opacity="0.7">+</text>
-            <text x="3" y=${height - padY} font-size="8" fill="#f43f5e" opacity="0.7">-</text>
+            <g fill="currentColor" font-size="12">
+              <text x="1" y=${padY + 4}>100%</text>
+              <text x="1" y=${midY + 4}>50%</text>
+              <text x="1" y=${height - padY + 4}>0%</text>
+            </g>
           `}
 
           ${areaPath ? svg`<path d=${areaPath} fill="url(#evalAreaGrad)" />` : ''}
@@ -93,7 +94,7 @@ export function renderEvalChart(
           ${svg`
             <polyline
               fill="none"
-              stroke="#10b981"
+              stroke="#4b946d"
               stroke-width="2"
               stroke-linejoin="round"
               stroke-linecap="round"
@@ -116,7 +117,14 @@ export function renderEvalChart(
             const radius = isSelected ? 4.5 : p.move.severity !== 'good' ? 3.5 : 2.5;
 
             return svg`
-              <g class="cursor-pointer" @click=${() => onSelectPly(p.move.ply)}>
+              <g class="cursor-pointer" role="button" tabindex="0"
+                aria-label=${'Move ' + p.move.moveNumber + ', ' + p.move.san + ', ' + Math.round(p.move.winPctAfter) + '% win chance'}
+                @keydown=${(event: KeyboardEvent) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectPly(p.move.ply);
+                  }
+                }} @click=${() => onSelectPly(p.move.ply)}>
                 <circle cx=${p.x} cy=${p.y} r="9" fill="transparent" />
                 ${
                   isSelected

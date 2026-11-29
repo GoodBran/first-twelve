@@ -20,6 +20,7 @@ const INFO_REGEX =
 export class StockfishWorkerClient {
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
+  private rejectInit: ((error: Error) => void) | null = null;
   private currentJob: PendingJob | null = null;
   private currentMultiPv = 1;
   private disposed = false;
@@ -32,6 +33,7 @@ export class StockfishWorkerClient {
 
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     this.readyPromise = promise;
+    this.rejectInit = reject;
 
     try {
       const worker = new Worker(this.workerUrl);
@@ -66,6 +68,7 @@ export class StockfishWorkerClient {
               worker.postMessage('isready');
             } else if (line === 'readyok') {
               isInitialized = true;
+              this.rejectInit = null;
               resolve();
             }
             continue;
@@ -187,6 +190,8 @@ export class StockfishWorkerClient {
 
   terminate(): void {
     this.disposed = true;
+    this.rejectInit?.(new DOMException('Worker terminated', 'AbortError'));
+    this.rejectInit = null;
     if (this.currentJob) {
       this.currentJob.reject(new DOMException('Worker terminated', 'AbortError'));
       this.currentJob = null;

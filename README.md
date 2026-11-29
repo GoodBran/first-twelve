@@ -1,4 +1,4 @@
-# Opening Doctor — Client-Side Chess.com Opening Weakness Analyzer
+# First Twelve
 
 A **100% frontend, zero-backend** web application that analyzes Chess.com monthly PGN archives directly inside your browser using **Stockfish 17.1 Lite WebAssembly**, **Lichess's 3,865-line ECO/EPD opening dictionary**, **Stimulus**, **`lit-html`**, and **Chessground**.
 

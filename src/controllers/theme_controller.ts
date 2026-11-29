@@ -78,6 +78,7 @@ export default class ThemeController extends Controller {
       meta.content = stored ?? 'light dark';
     }
     const effective = stored ?? this.getSystemScheme();
+    this.element.querySelector('[data-action="theme#toggle"]')?.setAttribute('aria-pressed', String(effective === 'dark'));
     document.documentElement.classList.toggle('dark', effective === 'dark');
   }
 }

@@ -1,687 +1,669 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
-  <script>
-    try {
-      var s = localStorage.getItem("color-scheme");
-      var m = document.querySelector('meta[name="color-scheme"]');
-      if (m) m.content = s === "light" || s === "dark" ? s : "light dark";
-      var isDark = s === "dark" || (!s && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      if (isDark) document.documentElement.classList.add("dark");
-    } catch (_) {}
-  </script>
-  <title>Opening Doctor — Client-Side Chess.com Opening Weakness Analyzer</title>
-  <meta name="description" content="100% browser-based Chess.com PGN opening analyzer powered by Stockfish WebAssembly. Pinpoints exact weak variations and recurring opening mistakes.">
-</head>
-<body
-  class="min-h-screen bg-neutral-50 text-neutral-900 antialiased selection:bg-emerald-500/20 dark:bg-neutral-950 dark:text-neutral-100"
-  data-controller="import analysis"
->
-  <a href="#main-content" class="visually-hidden fixed left-3 top-3 z-50 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-md">
-    Skip to main content
-  </a>
-
-  <!-- Rails Blocks Toast Notification Container -->
-  <div
-    class="fixed right-0 bottom-0 z-[99999] mb-4 mr-4 w-full px-4 pointer-events-none transition-all duration-300 ease-in-out sm:mb-6 sm:mr-6 sm:w-auto sm:px-0"
-    data-controller="toast"
-    data-toast-position-value="bottom-right"
-    data-toast-layout-value="default"
-    data-toast-auto-dismiss-duration-value="4200"
-    data-toast-limit-value="3"
-    data-toast-gap-value="12"
-    data-action="mouseenter->toast#handleMouseEnter mouseleave->toast#handleMouseLeave"
-  >
-    <ol
-      data-toast-target="container"
-      class="relative flex flex-col-reverse gap-0 pointer-events-auto sm:flex-col [&>li]:pointer-events-auto"
-      style="height: 0px;"
-    ></ol>
-  </div>
-
-  <!-- Top Navigation & Ingestion Header -->
-  <header class="sticky top-0 z-30 border-b border-neutral-200/80 bg-white/85 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-950/85">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-      <!-- Brand -->
-      <div class="flex items-center gap-2.5">
-        <div class="flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs dark:bg-emerald-500/20 dark:text-emerald-400 dark:ring-1 dark:ring-emerald-500/40">
-          <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 20H5v-2c0-1.5 1.5-2.5 3-3l1-4-3 1-1-2 4-5 1-2 3 1 3 3c1.2 1.2 1.5 3 1 5l-1 4c1.5.5 2 1.5 2 4Z" />
-            <circle cx="11.5" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-base font-bold tracking-tight text-neutral-950 dark:text-white">
-            Opening Doctor
-          </h1>
-          <p class="hidden text-[11px] text-neutral-500 sm:block dark:text-neutral-400">
-            Chess.com Variation Analyzer
-          </p>
-        </div>
-      </div>
-
-      <!-- Direct Chess.com PubAPI Fetch + PGN Upload -->
-      <form
-        class="flex flex-1 flex-wrap items-center justify-center gap-2 lg:max-w-2xl"
-        data-action="submit->import#onFetchSubmit"
-      >
-        <div class="flex min-w-[230px] flex-1 items-center overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 shadow-2xs focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 dark:border-neutral-800 dark:bg-neutral-900">
-          <label for="chesscom-username" class="visually-hidden">Chess.com username</label>
-          <span class="pl-3 text-xs font-medium text-neutral-400 select-none">chess.com/</span>
-          <input
-            id="chesscom-username"
-            type="text"
-            autocomplete="username"
-            placeholder="USERNAME"
-            data-import-target="usernameInput"
-            data-action="change->import#onUsernameChanged"
-            class="w-full min-w-0 bg-transparent px-1.5 py-2 text-xs font-medium text-neutral-900 placeholder:text-neutral-400 focus:outline-none dark:text-white"
-          >
-          <div class="h-5 w-px bg-neutral-200 dark:bg-neutral-800" aria-hidden="true"></div>
-          <label for="chesscom-month" class="visually-hidden">Archive month</label>
-          <select
-            id="chesscom-month"
-            data-import-target="monthSelect"
-            data-action="change->import#onMonthChanged"
-            class="max-w-[155px] cursor-pointer bg-transparent px-2 py-2 text-xs text-neutral-700 focus:outline-none dark:text-neutral-200"
-          >
-            <option value="LATEST">Latest Month</option>
-          </select>
-          <button
-            type="submit"
-            data-import-target="fetchBtn"
-            class="shrink-0 bg-neutral-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            Fetch
-          </button>
-        </div>
-
-        <input
-          id="pgn-file-input"
-          type="file"
-          accept=".pgn,text/plain"
-          multiple
-          class="hidden"
-          data-import-target="fileInput"
-          data-action="change->import#onFileSelected"
-        >
-        <button
-          type="button"
-          data-action="click->import#triggerFilePicker"
-          class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 shadow-2xs transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-        >
-          <svg aria-hidden="true" class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" x2="12" y1="3" y2="15" />
-          </svg>
-          <span>Upload .PGN</span>
-        </button>
-
-        <button
-          type="button"
-          data-action="click->import#openPasteDialog"
-          class="inline-flex min-h-9 items-center rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-        >
-          Paste PGN
-        </button>
-      </form>
-
-      <!-- Worker Status Badge & Dark Mode Toggle -->
-      <div class="flex items-center gap-2">
-        <div
-          data-analysis-target="workerBadge"
-          data-controller="tooltip"
-          data-tooltip-content="Stockfish 17.1 Lite WASM runs across parallel single-threaded Web Workers inside your browser. Zero server uploads."
-          data-tooltip-placement-value="bottom"
-          class="hidden items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 md:inline-flex dark:text-emerald-300"
-        >
-          <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-          <span>WASM Workers • 100% Local</span>
-        </div>
-
-        <button
-          type="button"
-          data-controller="theme"
-          data-action="click->theme#toggle"
-          aria-label="Toggle color theme"
-          class="inline-flex size-9 items-center justify-center rounded-xl border border-neutral-200 bg-white text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-        >
-          <span class="theme-icon-sun items-center justify-center">
-            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2" /><path d="M12 20v2" />
-              <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
-              <path d="M2 12h2" /><path d="M20 12h2" />
-              <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
-            </svg>
-            <span class="visually-hidden">Switch to light theme</span>
-          </span>
-          <span class="theme-icon-moon items-center justify-center">
-            <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-            </svg>
-            <span class="visually-hidden">Switch to dark theme</span>
-          </span>
-        </button>
-      </div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem('color-scheme');
+        var m = document.querySelector('meta[name="color-scheme"]');
+        if (m) m.content = s === 'light' || s === 'dark' ? s : 'light dark';
+        var isDark = s === 'dark' || (!s && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark) document.documentElement.classList.add('dark');
+      } catch (_) {}
+    </script>
+    <title>First Twelve · Chess opening analysis</title>
+    <meta name="application-name" content="First Twelve" />
+    <meta
+      name="description"
+      content="Review your chess openings, find repeated mistakes, and practice better moves from your own games."
+    />
+    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="./favicon.ico" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  </head>
+  <body data-controller="import analysis theme sound" data-sound-volume-value="0.32">
+    <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="i-grid" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M3 12h18M12 3v18" />
+          <path fill="currentColor" stroke="none" d="M4 4h8v8H4zm8 8h8v8h-8z" />
+        </symbol>
+        <symbol id="i-sound" viewBox="0 0 24 24">
+          <path d="m11 5-6 4H2v6h3l6 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+        </symbol>
+        <symbol id="i-mute" viewBox="0 0 24 24"><path d="m11 5-6 4H2v6h3l6 4zM16 9l6 6m0-6-6 6" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" />
+        </symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24">
+          <path d="M20.8 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        </symbol>
+        <symbol id="i-user" viewBox="0 0 24 24">
+          <circle cx="12" cy="8" r="3.4" />
+          <path d="M5 20v-2a7 7 0 0 1 14 0v2" />
+        </symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" /></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" /></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24">
+          <path d="M12 6v15m0-15C9 3 5 3 2 4v14c4-1 7-1 10 2 3-3 6-3 10-2V4c-4-1-7-1-10 2Z" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="m12 2 8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5z" />
+          <path d="m8.5 11.5 2.5 2.5 4.5-5" />
+        </symbol>
+        <symbol id="i-chip" viewBox="0 0 24 24">
+          <rect x="6" y="6" width="12" height="12" rx="2" />
+          <rect x="10" y="10" width="4" height="4" />
+          <path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3" />
+        </symbol>
+        <symbol id="i-prev" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" /></symbol>
+        <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7" /></symbol>
+        <symbol id="i-first" viewBox="0 0 24 24"><path d="M5 5v14m13-14-7 7 7 7" /></symbol>
+        <symbol id="i-last" viewBox="0 0 24 24"><path d="M19 5v14M6 5l7 7-7 7" /></symbol>
+        <symbol id="i-flip" viewBox="0 0 24 24">
+          <path d="M4 9a8 8 0 0 1 14-3l2 3m0-5v5h-5M20 15a8 8 0 0 1-14 3l-2-3m0 5v-5h5" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18" /></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24">
+          <path d="M3 7h5m5 0h8M3 17h10m5 0h3" />
+          <circle cx="10.5" cy="7" r="2.5" />
+          <circle cx="15.5" cy="17" r="2.5" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      </defs>
+    </svg>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <!-- Rails Blocks Toast Notification Container -->
+    <div
+      class="fixed right-0 bottom-0 z-[99999] mb-4 mr-4 w-full px-4 pointer-events-none transition-all duration-300 ease-in-out sm:mb-6 sm:mr-6 sm:w-auto sm:px-0"
+      data-controller="toast"
+      data-toast-position-value="bottom-right"
+      data-toast-layout-value="default"
+      data-toast-auto-dismiss-duration-value="4200"
+      data-toast-limit-value="3"
+      data-toast-gap-value="12"
+      data-action="mouseenter->toast#handleMouseEnter mouseleave->toast#handleMouseLeave"
+    >
+      <ol
+        data-toast-target="container"
+        class="relative flex flex-col-reverse gap-0 pointer-events-auto sm:flex-col [&>li]:pointer-events-auto"
+        style="height: 0px"
+      ></ol>
     </div>
-  </header>
 
-  <main id="main-content" tabindex="-1" class="mx-auto max-w-7xl px-4 py-5 sm:px-6" data-controller="dashboard">
-    <!-- Stockfish WASM Analysis Control Strip (visible once games are loaded) -->
-    <section
-      hidden
-      data-analysis-target="bar"
-      class="mb-5 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900/80"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-1.5">
-            <label for="target-player-select" class="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-              Player:
-            </label>
-            <select
-              id="target-player-select"
-              data-analysis-target="playerSelect"
-              data-action="change->analysis#onPlayerChange"
-              class="rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-semibold text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
-            ></select>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <label for="depth-select" class="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-              Depth:
-            </label>
-            <select
-              id="depth-select"
-              data-analysis-target="depthSelect"
-              data-action="change->analysis#onDepthChange"
-              class="rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-medium text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <svg class="brand" width="216" height="40" role="img" aria-label="First Twelve">
+          <use href="./first-twelve.svg#signature" width="100%" height="100%"></use>
+        </svg>
+        <div class="appearance-tools">
+          <button
+            type="button"
+            class="icon-button"
+            data-sound-target="mute"
+            data-action="sound#toggleMute"
+            aria-pressed="false"
+            aria-label="Mute sounds"
+            title="Mute sounds"
+          >
+            <svg class="icon sound-on" aria-hidden="true"><use href="#i-sound" /></svg
+            ><svg class="icon sound-off" aria-hidden="true"><use href="#i-mute" /></svg>
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            data-action="theme#toggle"
+            aria-label="Dark mode"
+            aria-pressed="false"
+            title="Dark mode"
+          >
+            <svg class="icon theme-icon-moon" aria-hidden="true"><use href="#i-moon" /></svg
+            ><svg class="icon theme-icon-sun" aria-hidden="true"><use href="#i-sun" /></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="shell" id="main-content" tabindex="-1" data-controller="dashboard">
+      <section class="landing" data-dashboard-target="emptyState" aria-labelledby="welcome-title">
+        <div class="welcome">
+          <h1 id="welcome-title" tabindex="-1">Study your<br /><em>openings.</em></h1>
+          <p class="intro">Find the moves that cost you games, then practice them on the board.</p>
+          <div data-import-target="homeSlot">
+            <section
+              class="import-card"
+              data-import-target="importCard"
+              aria-label="Import games"
+              data-controller="tabs"
             >
-              <option value="fast">Fast (Depth 12)</option>
-              <option value="standard">Standard (Depth 14)</option>
-              <option value="deep">Deep (Depth 16)</option>
-            </select>
-          </div>
-
-          <span data-import-target="loadedSummary" class="hidden text-xs text-neutral-500 xl:inline dark:text-neutral-400"></span>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-analysis-target="startBtn"
-            data-action="click->analysis#start"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500"
-          >
-            Analyze with Stockfish
-          </button>
-          <button
-            type="button"
-            hidden
-            data-analysis-target="pauseBtn"
-            data-action="click->analysis#togglePause"
-            class="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-          >
-            Pause
-          </button>
-          <button
-            type="button"
-            hidden
-            data-analysis-target="stopBtn"
-            data-action="click->analysis#stop"
-            class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
-          >
-            Stop
-          </button>
-          <button
-            type="button"
-            data-action="click->analysis#clearCache"
-            data-controller="tooltip"
-            data-tooltip-content="Clear cached IndexedDB Stockfish position evaluations"
-            class="rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-          >
-            Clear Cache
-          </button>
-          <button
-            type="button"
-            data-action="click->import#clearAll"
-            class="rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-100 hover:text-rose-600 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-rose-400"
-          >
-            Reset
-          </button>
-        </div>
-      </div>
-
-      <!-- Native <progress> Bar for Parallel Stockfish Workers -->
-      <div hidden data-analysis-target="progressWrap" class="mt-3 space-y-1.5 border-t border-neutral-200/80 pt-3 dark:border-neutral-800">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label for="engine-progress-bar" data-analysis-target="progressLabel" class="font-medium text-neutral-800 dark:text-neutral-200">
-            Analyzing opening positions…
-          </label>
-          <span data-analysis-target="progressMeta" class="font-mono text-[11px] text-neutral-500 dark:text-neutral-400"></span>
-        </div>
-        <progress
-          id="engine-progress-bar"
-          data-analysis-target="progressBar"
-          value="0"
-          max="100"
-          class="engine-progress h-2 w-full"
-        ></progress>
-      </div>
-    </section>
-
-    <!-- Empty State / Drag-and-Drop Landing -->
-    <section
-      data-dashboard-target="emptyState"
-      class="mx-auto max-w-3xl py-8 sm:py-14"
-    >
-      <div class="text-center">
-        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-          100% Client-Side • Stockfish 17.1 WASM • 3,865 Specific ECO Variations
-        </span>
-        <h2 class="mt-4 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl dark:text-white">
-          Pinpoint the exact opening variations costing you games
-        </h2>
-        <p class="mx-auto mt-2.5 max-w-xl text-sm text-neutral-600 dark:text-neutral-400">
-          Drop your monthly Chess.com PGN archive (or fetch straight from the Chess.com PubAPI above). Every position is classified by board EPD to handle transpositions and evaluated locally in your browser.
-        </p>
-      </div>
-
-      <!-- Drag-and-Drop PGN Dropzone -->
-      <div
-        data-import-target="dropzone"
-        data-action="dragover->import#onDragOver dragleave->import#onDragLeave drop->import#onDrop click->import#triggerFilePicker"
-        class="mt-7 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-neutral-300 bg-white/80 p-10 text-center transition hover:border-emerald-500/70 hover:bg-emerald-500/[0.03] data-[drag=accept]:border-emerald-500 data-[drag=accept]:bg-emerald-500/10 dark:border-neutral-700 dark:bg-neutral-900/60 dark:hover:border-emerald-500/60"
-      >
-        <div class="flex size-12 items-center justify-center rounded-2xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-          <svg aria-hidden="true" class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" x2="12" y1="3" y2="15" />
-          </svg>
-        </div>
-        <p class="mt-3 text-sm font-semibold text-neutral-900 dark:text-white">
-          Drop one or more Chess.com <code class="font-mono text-emerald-600 dark:text-emerald-400">.pgn</code> files here
-        </p>
-        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-          Downloaded from <code class="font-mono">https://api.chess.com/pub/player/USERNAME/games/YYYY/MM/pgn</code> — or click to browse
-        </p>
-        <p data-import-target="statusText" class="mt-3 min-h-[1rem] text-xs font-medium text-emerald-600 dark:text-emerald-400"></p>
-      </div>
-
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          data-action="click->import#loadSampleGames"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-800 shadow-2xs transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-        >
-          Try Demo Opening Archive (8 games)
-        </button>
-        <button
-          type="button"
-          data-action="click->import#openPasteDialog"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-        >
-          Paste Raw PGN Text
-        </button>
-      </div>
-
-      <div class="mt-10 grid gap-3 sm:grid-cols-3">
-        <div class="rounded-xl border border-neutral-200/80 bg-white/80 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            1. Exact Variation Matching
-          </h3>
-          <p class="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Classifies every game against 3,865 Lichess ECO EPDs—catching transpositions and separating e.g. <em>King's Gambit: Fischer Defense</em> from <em>MacLeod Defense</em>.
-          </p>
-        </div>
-        <div class="rounded-xl border border-neutral-200/80 bg-white/80 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            2. True Opening Score
-          </h3>
-          <p class="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Measures Stockfish Win% lost specifically during Moves 2–12 so move-45 endgame blunders don't masquerade as opening weaknesses.
-          </p>
-        </div>
-        <div class="rounded-xl border border-neutral-200/80 bg-white/80 p-4 dark:border-neutral-800 dark:bg-neutral-900/60">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            3. Recurring Move Drills
-          </h3>
-          <p class="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Clusters mistakes by exact board FEN, draws blunder vs. best-move arrows, and lets you drill your own leaks interactively.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Main 2-Column Analytics Workspace -->
-    <div hidden data-dashboard-target="workspace" class="space-y-4">
-      <!-- Top Actionable Callout -->
-      <div
-        data-dashboard-target="summaryHeadline"
-        class="flex flex-wrap items-center gap-1.5 rounded-xl border border-neutral-200/90 bg-white px-4 py-2.5 text-sm shadow-2xs dark:border-neutral-800 dark:bg-neutral-900/80"
-      ></div>
-
-      <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        <!-- LEFT COLUMN: Filters + Ranked Practice List & Opening Tree (Rails Blocks Tabs) -->
-        <section class="space-y-3.5 lg:col-span-5">
-          <!-- Repertoire Controls Card -->
-          <div class="space-y-3 rounded-2xl border border-neutral-200/90 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-900/80">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="inline-grid grid-cols-2 gap-1 rounded-xl border border-neutral-200/80 bg-neutral-100 p-1 dark:border-neutral-700 dark:bg-neutral-800">
+              <div class="tab-strip" role="tablist" aria-label="Game source" data-tabs-target="tabList">
                 <button
                   type="button"
-                  data-color="white"
-                  data-dashboard-target="whiteBtn"
-                  data-action="click->dashboard#selectColor"
-                  class="flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  role="tab"
+                  id="chesscom-tab"
+                  aria-controls="chesscom-panel"
+                  aria-selected="true"
+                  data-tabs-target="tab"
+                  data-action="tabs#change"
                 >
-                  <span class="size-2.5 rounded-full border border-neutral-400 bg-white" aria-hidden="true"></span>
-                  <span>White</span>
-                  <span data-dashboard-target="whiteMeta" class="font-mono text-[11px] opacity-70">0</span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>Chess.com
                 </button>
                 <button
                   type="button"
-                  data-color="black"
-                  data-dashboard-target="blackBtn"
-                  data-action="click->dashboard#selectColor"
-                  class="flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+                  role="tab"
+                  id="files-tab"
+                  aria-controls="files-panel"
+                  aria-selected="false"
+                  data-tabs-target="tab"
+                  data-action="tabs#change"
                 >
-                  <span class="size-2.5 rounded-full border border-neutral-500 bg-neutral-900" aria-hidden="true"></span>
-                  <span>Black</span>
-                  <span data-dashboard-target="blackMeta" class="font-mono text-[11px] opacity-70">0</span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>PGN
                 </button>
               </div>
-
-              <div class="flex items-center gap-1.5">
-                <label for="sort-variations" class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">Sort</label>
-                <select
-                  id="sort-variations"
-                  data-dashboard-target="sortSelect"
-                  data-action="change->dashboard#onSortChange"
-                  class="rounded-lg border border-neutral-200 bg-neutral-50 px-2 py-1 text-xs font-medium text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100"
-                >
-                  <option value="priority">Practice Priority</option>
-                  <option value="evalDrop">Biggest Eval Drop</option>
-                  <option value="games">Most Played</option>
-                  <option value="winRate">Lowest Score %</option>
-                </select>
+              <div
+                role="tabpanel"
+                id="chesscom-panel"
+                aria-labelledby="chesscom-tab"
+                data-tabs-target="panel"
+                class="tab-panel"
+              >
+                <form data-action="submit->import#onFetchSubmit">
+                  <div class="form-row">
+                    <label
+                      >Chess.com username
+                      <span class="input-icon"
+                        ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg
+                        ><input
+                          type="text"
+                          required
+                          placeholder="Your username"
+                          autocomplete="off"
+                          autocapitalize="none"
+                          spellcheck="false"
+                          data-import-target="usernameInput"
+                          data-action="change->import#onUsernameChanged"
+                      /></span>
+                    </label>
+                    <label
+                      >Games from
+                      <select data-import-target="monthSelect">
+                        <option value="LATEST">Latest month</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button class="btn primary wide" type="submit" data-import-target="busyButton">
+                    <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>Analyze games
+                  </button>
+                </form>
               </div>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div data-dashboard-target="timeFilters" class="flex flex-wrap items-center gap-1"></div>
-
-              <div class="flex items-center gap-2">
-                <label for="min-games-range" class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                  Min games:
-                </label>
+              <div
+                role="tabpanel"
+                id="files-panel"
+                aria-labelledby="files-tab"
+                data-tabs-target="panel"
+                class="tab-panel hidden"
+              >
                 <input
-                  id="min-games-range"
-                  type="range"
-                  min="1"
-                  max="10"
-                  value="2"
-                  data-dashboard-target="minGamesInput"
-                  data-action="input->dashboard#onMinGamesInput"
-                  class="w-16 accent-emerald-600"
+                  type="file"
+                  accept=".pgn,text/plain,application/x-chess-pgn"
+                  multiple
+                  hidden
+                  data-import-target="fileInput"
+                  data-action="import#onFileSelected"
+                />
+                <button
+                  type="button"
+                  class="dropzone"
+                  data-import-target="dropzone busyButton"
+                  data-action="click->import#triggerFilePicker dragover->import#onDragOver dragleave->import#onDragLeave drop->import#onDrop"
                 >
-                <span data-dashboard-target="minGamesValue" class="w-6 font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-200">2+</span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-up" /></svg
+                  ><span><strong>Choose PGN files</strong><small>or drop them here</small></span>
+                </button>
+                <button
+                  class="text-button paste-link"
+                  type="button"
+                  data-action="import#openPasteDialog"
+                  data-import-target="busyButton"
+                >
+                  Paste PGN text
+                </button>
               </div>
-            </div>
-
-            <search>
-              <label for="opening-search" class="visually-hidden">Filter openings by name or ECO code</label>
-              <input
-                id="opening-search"
-                type="search"
-                placeholder="Filter by variation or ECO (e.g. Fischer, French, C34)…"
-                data-dashboard-target="searchInput"
-                data-action="input->dashboard#onSearchInput"
-                class="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-emerald-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950/60 dark:text-white"
-              >
-            </search>
+              <p class="import-status" role="status" data-import-target="statusText"></p>
+            </section>
           </div>
-
-          <!-- Rails Blocks Pro Tabs: Ranked Practice List vs. Hierarchical Opening Tree -->
-          <div
-            class="w-full"
-            data-controller="tabs"
-            data-tabs-index-value="0"
-            data-tabs-active-tab-class="bg-white text-neutral-900 border-neutral-200 shadow-xs dark:bg-neutral-700 dark:border-neutral-600 dark:text-neutral-100 dark:shadow-sm"
-            data-tabs-inactive-tab-class="border-transparent text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 hover:bg-neutral-200/50 dark:hover:bg-neutral-700/60"
+          <button
+            type="button"
+            class="sample-button"
+            data-action="import#loadSampleGames"
+            data-import-target="busyButton"
           >
+            <span class="play-disc"
+              ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg></span
+            >Try sample games
+          </button>
+        </div>
+
+        <section class="study-card" data-controller="preview" aria-labelledby="preview-title">
+          <div class="study-heading">
+            <div>
+              <p class="study-label">
+                <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Opening preview
+              </p>
+              <h2 id="preview-title">Italian Game</h2>
+            </div>
+            <span class="eco-code" title="Opening classification">C50</span>
+          </div>
+          <div class="diagram">
+            <div class="diagram-ranks" aria-hidden="true">
+              <span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span
+              ><span>2</span><span>1</span>
+            </div>
             <div
-              class="relative inline-grid w-full grid-cols-2 items-center justify-center gap-1 rounded-xl border border-neutral-200/80 bg-neutral-100/90 p-1 opacity-0 transition-opacity duration-200 dark:border-neutral-700 dark:bg-neutral-800"
-              data-tabs-target="tabList"
-              role="tablist"
-              aria-orientation="horizontal"
-            >
+              class="diagram-board"
+              data-preview-target="board"
+              role="img"
+              aria-label="Italian Game opening position"
+            ></div>
+            <div class="diagram-files" aria-hidden="true">
+              <span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span
+              ><span>g</span><span>h</span>
+            </div>
+          </div>
+          <div class="study-controls">
+            <div class="notation" aria-label="Opening moves" data-preview-target="notation"></div>
+            <div class="step-buttons">
               <button
                 type="button"
-                id="tab-practice"
-                data-tabs-target="tab"
-                data-action="click->tabs#change:prevent"
-                role="tab"
-                class="flex w-full items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-center text-xs font-medium whitespace-nowrap transition"
+                class="icon-button"
+                data-action="preview#previous"
+                aria-label="Previous preview move"
+                title="Previous preview move"
+                data-preview-target="previous"
               >
-                <span>Needs Practice Most</span>
-                <span data-dashboard-target="practiceCount" class="inline-flex items-center rounded-full bg-neutral-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-neutral-700 outline outline-neutral-500/20 dark:bg-neutral-400/10 dark:text-neutral-300 dark:outline-neutral-400/25">0</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg>
               </button>
               <button
                 type="button"
-                id="tab-tree"
-                data-tabs-target="tab"
-                data-action="click->tabs#change:prevent"
-                role="tab"
-                class="flex w-full items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-center text-xs font-medium whitespace-nowrap transition"
+                class="icon-button"
+                data-action="preview#next"
+                aria-label="Next preview move"
+                title="Next preview move"
+                data-preview-target="next"
               >
-                <span>Opening Tree</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
               </button>
-            </div>
-
-            <div class="pt-3" data-tabs-target="panel" role="tabpanel" aria-labelledby="tab-practice">
-              <div data-dashboard-target="practiceList" class="max-h-[calc(100vh-19rem)] overflow-y-auto pr-1"></div>
-            </div>
-
-            <div class="hidden pt-3" data-tabs-target="panel" role="tabpanel" aria-labelledby="tab-tree">
-              <div data-dashboard-target="treeContainer" class="max-h-[calc(100vh-19rem)] overflow-y-auto pr-1"></div>
             </div>
           </div>
         </section>
+      </section>
 
-        <!-- RIGHT COLUMN: Critical Opening Mistake Inspector (Chessground + Eval Curve) -->
-        <aside
-          data-controller="board-inspector"
-          class="space-y-4 rounded-2xl border border-neutral-200/90 bg-white p-4 shadow-2xs sm:p-5 lg:sticky lg:top-20 lg:col-span-7 dark:border-neutral-800 dark:bg-neutral-900/80"
-        >
-          <div data-board-inspector-target="header"></div>
-          <div data-board-inspector-target="mistakesStrip"></div>
-
-          <!-- Board + Vertical Eval Bar -->
-          <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-12">
-            <div class="flex items-stretch gap-2.5 md:col-span-7">
-              <div class="w-full max-w-[380px]">
-                <div data-board-inspector-target="boardHost" class="aspect-square w-full"></div>
-                <div class="mt-2.5 flex items-center justify-between gap-2">
-                  <div class="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-950/60">
-                    <button type="button" data-action="click->board-inspector#firstMove" aria-label="First move" class="rounded-md px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:hover:bg-neutral-800">|&lt;</button>
-                    <button type="button" data-action="click->board-inspector#prevMove" aria-label="Previous move" class="rounded-md px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:hover:bg-neutral-800">&lt;</button>
-                    <button type="button" data-action="click->board-inspector#nextMove" aria-label="Next move" class="rounded-md px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:hover:bg-neutral-800">&gt;</button>
-                    <button type="button" data-action="click->board-inspector#lastOpeningMove" aria-label="End of opening" class="rounded-md px-2 py-1 text-xs font-mono hover:bg-neutral-200 dark:hover:bg-neutral-800">&gt;|</button>
-                  </div>
-                  <button
-                    type="button"
-                    data-action="click->board-inspector#flipBoard"
-                    class="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-                  >
-                    Flip Board
-                  </button>
-                </div>
-                <p data-board-inspector-target="navMeta" class="mt-1.5 font-mono text-[11px] text-neutral-500 dark:text-neutral-400"></p>
-              </div>
-
-              <!-- Vertical Engine Evaluation Bar -->
-              <div class="flex w-7 shrink-0 flex-col items-center gap-1.5">
-                <span data-board-inspector-target="evalBarLabel" class="font-mono text-[10px] font-bold text-neutral-700 dark:text-neutral-200">0.0</span>
-                <div class="relative flex w-5 flex-1 min-h-[260px] flex-col justify-end overflow-hidden rounded-full border border-neutral-300 bg-neutral-800 dark:border-neutral-700">
-                  <div
-                    data-board-inspector-target="evalBarFill"
-                    class="w-full bg-neutral-100 transition-[height] duration-300 ease-out"
-                    style="height: 50%;"
-                  ></div>
-                  <div class="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-emerald-500/70" aria-hidden="true"></div>
-                </div>
-                <span class="text-[9px] font-medium uppercase tracking-wider text-neutral-400">Eval</span>
-              </div>
-            </div>
-
-            <!-- Takeaway + Arrow Legend + Opening Win% Chart -->
-            <div class="space-y-3 md:col-span-5">
-              <div class="flex flex-wrap items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="h-2 w-4 rounded-full bg-rose-500" aria-hidden="true"></span>
-                  Your mistake
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="h-2 w-4 rounded-full bg-emerald-500" aria-hidden="true"></span>
-                  Stockfish best
-                </span>
-              </div>
-              <div data-board-inspector-target="takeawayBox"></div>
-              <div data-board-inspector-target="chartHost"></div>
-            </div>
+      <section hidden data-dashboard-target="workspace" class="workspace" aria-labelledby="review-title">
+        <div class="workspace-title">
+          <div>
+            <h1 id="review-title" tabindex="-1">Opening review</h1>
+            <p data-import-target="loadedSummary"></p>
           </div>
-
-          <!-- Games List for Selected Variation -->
-          <div data-board-inspector-target="gamesList" class="border-t border-neutral-200/80 pt-3.5 dark:border-neutral-800"></div>
-
-          <!-- Native <dialog> Interactive Opening Mistake Drill -->
-          <dialog
-            closedby="any"
-            aria-labelledby="drill-dialog-title"
-            data-board-inspector-target="drillDialog"
-            class="m-auto w-[min(94vw,520px)] rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-900 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-          >
-            <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5 dark:border-neutral-800">
-              <div>
-                <h1 id="drill-dialog-title" data-board-inspector-target="drillTitle" class="text-sm font-bold text-neutral-950 dark:text-white">
-                  Opening Mistake Drill
-                </h1>
-                <p data-board-inspector-target="drillProgress" class="text-[11px] text-neutral-500 dark:text-neutral-400"></p>
-              </div>
+          <button type="button" class="btn secondary" data-action="import#openImportDialog">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Import games
+          </button>
+        </div>
+        <div class="engine-panel" data-analysis-target="bar" hidden>
+          <div class="engine-top">
+            <span class="engine-title"
+              ><svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>
+              <span data-analysis-target="statusLabel" role="status">Analysis</span></span
+            >
+            <div class="engine-actions">
+              <button class="btn small" data-analysis-target="startBtn" data-action="analysis#start">
+                Analyze
+              </button>
               <button
-                type="button"
-                autofocus
-                data-action="click->board-inspector#closeDrill"
-                aria-label="Close drill dialog"
-                class="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                class="btn small"
+                data-analysis-target="pauseBtn"
+                data-action="analysis#togglePause"
+                hidden
               >
-                Close
+                Pause
+              </button>
+              <button class="btn small" data-analysis-target="stopBtn" data-action="analysis#stop" hidden>
+                Stop
               </button>
             </div>
-            <div class="space-y-3 p-5">
-              <p data-board-inspector-target="drillPrompt" class="text-xs leading-relaxed text-neutral-700 dark:text-neutral-300"></p>
-              <div class="mx-auto max-w-[360px]">
-                <div data-board-inspector-target="drillBoardHost" class="aspect-square w-full"></div>
+          </div>
+          <div data-analysis-target="progressWrap" class="engine-progress-row" hidden>
+            <label for="engine-progress-bar" data-analysis-target="progressLabel"></label
+            ><span data-analysis-target="progressMeta"></span>
+            <progress
+              id="engine-progress-bar"
+              class="engine-progress"
+              data-analysis-target="progressBar"
+              max="1"
+              value="0"
+            ></progress>
+          </div>
+          <details class="settings">
+            <summary>
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>Analysis settings
+            </summary>
+            <div class="settings-content">
+              <label
+                >Player<select
+                  data-analysis-target="playerSelect"
+                  data-action="analysis#onPlayerChange"
+                ></select
+              ></label>
+              <label
+                >Analysis depth<select
+                  data-analysis-target="depthSelect"
+                  data-action="analysis#onDepthChange"
+                >
+                  <option value="fast">Fast · 12</option>
+                  <option value="standard">Standard · 14</option>
+                  <option value="deep">Deep · 16</option>
+                </select></label
+              >
+              <button class="text-button" data-action="analysis#clearCache">Clear engine cache</button
+              ><button class="text-button danger" data-action="import#clearAll">Clear games</button>
+            </div>
+          </details>
+        </div>
+        <div class="review-grid">
+          <section class="panel repertoire" aria-labelledby="openings-title">
+            <h2 id="openings-title" tabindex="-1">Your openings</h2>
+            <div class="side-toggle" role="group" aria-label="Played as">
+              <button data-color="white" data-dashboard-target="whiteBtn" data-action="dashboard#selectColor">
+                <i class="white-stone"></i>White <span data-dashboard-target="whiteMeta"></span>
+              </button>
+              <button data-color="black" data-dashboard-target="blackBtn" data-action="dashboard#selectColor">
+                <i class="black-stone"></i>Black <span data-dashboard-target="blackMeta"></span>
+              </button>
+            </div>
+            <input
+              type="search"
+              aria-label="Search opening name or ECO code"
+              placeholder="Search openings or ECO code"
+              data-dashboard-target="searchInput"
+              data-action="input->dashboard#onSearchInput"
+            />
+            <details class="settings">
+              <summary>
+                <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>Filters
+              </summary>
+              <div class="filter-controls">
+                <label
+                  >Sort by<select data-dashboard-target="sortSelect" data-action="dashboard#onSortChange">
+                    <option value="priority">Practice priority</option>
+                    <option value="evalDrop">Biggest drop</option>
+                    <option value="games">Most played</option>
+                    <option value="winRate">Lowest score</option>
+                  </select></label
+                >
+                <div
+                  role="group"
+                  aria-label="Time controls"
+                  class="chips"
+                  data-dashboard-target="timeFilters"
+                ></div>
+                <label
+                  >Minimum games <span data-dashboard-target="minGamesValue"></span
+                  ><input
+                    type="range"
+                    min="1"
+                    max="10"
+                    data-dashboard-target="minGamesInput"
+                    data-action="input->dashboard#onMinGamesInput"
+                /></label>
+              </div>
+            </details>
+            <div data-controller="tabs">
+              <div class="tab-strip" role="tablist" aria-label="Opening list view" data-tabs-target="tabList">
+                <button
+                  type="button"
+                  role="tab"
+                  id="ranked-tab"
+                  aria-controls="ranked-panel"
+                  aria-selected="true"
+                  data-tabs-target="tab"
+                  data-action="tabs#change"
+                >
+                  Ranked <span data-dashboard-target="practiceCount"></span></button
+                ><button
+                  type="button"
+                  role="tab"
+                  id="tree-tab"
+                  aria-controls="tree-panel"
+                  aria-selected="false"
+                  data-tabs-target="tab"
+                  data-action="tabs#change"
+                >
+                  Opening tree
+                </button>
               </div>
               <div
-                data-board-inspector-target="drillFeedback"
-                class="min-h-[2.5rem] rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs dark:border-neutral-800 dark:bg-neutral-950"
-              ></div>
-              <div class="flex items-center justify-between gap-2 pt-1">
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-action="click->board-inspector#showDrillHint"
-                    class="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-                  >
-                    Show Hint
-                  </button>
-                  <button
-                    type="button"
-                    data-action="click->board-inspector#retryDrill"
-                    class="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700"
-                  >
-                    Retry
-                  </button>
+                role="tabpanel"
+                id="ranked-panel"
+                aria-labelledby="ranked-tab"
+                data-tabs-target="panel"
+                class="tab-panel"
+              >
+                <div data-dashboard-target="practiceList"></div>
+              </div>
+              <div
+                role="tabpanel"
+                id="tree-panel"
+                aria-labelledby="tree-tab"
+                data-tabs-target="panel"
+                class="tab-panel hidden"
+              >
+                <div data-dashboard-target="treeContainer"></div>
+              </div>
+            </div>
+          </section>
+          <section
+            id="inspector"
+            tabindex="-1"
+            data-controller="board-inspector"
+            class="panel inspector"
+            aria-label="Position review"
+          >
+            <a class="back-to-openings text-button" href="#openings-title">Choose opening</a>
+            <div data-board-inspector-target="header"></div>
+            <div class="inspector-content" data-board-inspector-target="content">
+              <div data-board-inspector-target="mistakesStrip"></div>
+              <div class="position-grid">
+                <div>
+                  <div class="position-board">
+                    <div data-board-inspector-target="boardHost" role="img"></div>
+                    <div class="eval-track" aria-hidden="true">
+                      <div data-board-inspector-target="evalBarFill"></div>
+                    </div>
+                  </div>
+                  <div class="board-controls">
+                    <div class="step-buttons">
+                      <button
+                        type="button"
+                        class="icon-button"
+                        data-action="board-inspector#firstMove"
+                        aria-label="First move"
+                        title="First move"
+                        data-board-inspector-target="first"
+                      >
+                        <svg class="icon" aria-hidden="true"><use href="#i-first" /></svg></button
+                      ><button
+                        type="button"
+                        class="icon-button"
+                        data-action="board-inspector#prevMove"
+                        aria-label="Previous move"
+                        title="Previous move"
+                        data-board-inspector-target="previous"
+                      >
+                        <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg></button
+                      ><button
+                        type="button"
+                        class="icon-button"
+                        data-action="board-inspector#nextMove"
+                        aria-label="Next move"
+                        title="Next move"
+                        data-board-inspector-target="next"
+                      >
+                        <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg></button
+                      ><button
+                        type="button"
+                        class="icon-button"
+                        data-action="board-inspector#lastOpeningMove"
+                        aria-label="End of opening"
+                        data-controller="tooltip"
+                        data-tooltip-content="End of opening"
+                      >
+                        <svg class="icon" aria-hidden="true"><use href="#i-last" /></svg>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      class="icon-button"
+                      data-action="board-inspector#flipBoard"
+                      aria-label="Flip board"
+                      data-controller="tooltip"
+                      data-tooltip-content="Flip board"
+                    >
+                      <svg class="icon" aria-hidden="true"><use href="#i-flip" /></svg>
+                    </button>
+                  </div>
+                  <p class="move-caption" data-board-inspector-target="navMeta"></p>
+                </div>
+                <div class="move-notes">
+                  <div class="legend">
+                    <span><i></i>Played</span><span><i></i>Mistake</span><span><i></i>Best</span>
+                  </div>
+                  <div data-board-inspector-target="takeawayBox"></div>
+                  <p class="eval-label">
+                    White’s evaluation <b data-board-inspector-target="evalBarLabel">—</b>
+                  </p>
+                  <div data-board-inspector-target="chartHost"></div>
+                </div>
+              </div>
+              <div data-board-inspector-target="gamesList"></div>
+            </div>
+            <dialog
+              data-board-inspector-target="drillDialog"
+              class="modal drill"
+              aria-labelledby="drill-title"
+              closedby="any"
+            >
+              <header>
+                <div>
+                  <p class="minor" data-board-inspector-target="drillProgress"></p>
+                  <h2 id="drill-title" data-board-inspector-target="drillTitle"></h2>
                 </div>
                 <button
                   type="button"
-                  data-action="click->board-inspector#nextDrill"
-                  class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                  class="icon-button"
+                  data-action="board-inspector#closeDrill"
+                  aria-label="Close practice"
+                  title="Close practice"
                 >
-                  Next Mistake →
+                  <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+                </button>
+              </header>
+              <p data-board-inspector-target="drillPrompt"></p>
+              <div class="drill-board" data-board-inspector-target="drillBoardHost"></div>
+              <form class="drill-entry" data-action="submit->board-inspector#submitDrillMove">
+                <label class="visually-hidden" for="drill-move">Enter a move in chess notation</label>
+                <input
+                  id="drill-move"
+                  placeholder="Or type a move (e.g. Nf3)"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  data-board-inspector-target="drillInput"
+                />
+                <button class="btn small" type="submit" data-board-inspector-target="drillSubmit">
+                  Play
+                </button>
+              </form>
+              <p class="drill-feedback" role="status" data-board-inspector-target="drillFeedback"></p>
+              <div class="dialog-actions">
+                <button class="btn small" data-action="board-inspector#showDrillHint">Hint</button
+                ><button class="btn small" data-action="board-inspector#retryDrill">Retry</button
+                ><button
+                  class="btn primary"
+                  data-action="board-inspector#nextDrill"
+                  data-board-inspector-target="drillNext"
+                >
+                  Next position
                 </button>
               </div>
-            </div>
-          </dialog>
-        </aside>
-      </div>
-    </div>
-  </main>
-
-  <!-- Native <dialog> Paste PGN Modal -->
-  <dialog
-    closedby="any"
-    aria-labelledby="paste-dialog-title"
-    data-import-target="pasteDialog"
-    class="m-auto w-[min(94vw,600px)] rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-900 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-  >
-    <form data-action="submit->import#submitPastedPgn" class="flex flex-col">
-      <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-3.5 dark:border-neutral-800">
-        <h1 id="paste-dialog-title" class="text-sm font-bold text-neutral-950 dark:text-white">
-          Paste Chess.com PGN Archive
-        </h1>
+            </dialog>
+          </section>
+        </div>
+      </section>
+    </main>
+    <footer class="shell page-footer">
+      <span
+        ><svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>Analysis stays on your
+        device</span
+      ><span
+        ><svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>Stockfish 17.1</span
+      >
+    </footer>
+    <dialog
+      class="modal"
+      closedby="any"
+      aria-labelledby="import-dialog-title"
+      data-import-target="importDialog"
+      data-action="close->import#restoreImportCard"
+    >
+      <header>
+        <h2 id="import-dialog-title">Import games</h2>
         <button
           type="button"
-          data-action="click->import#closePasteDialog"
-          class="rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+          class="icon-button"
+          data-action="import#closeImportDialog"
+          aria-label="Close import"
+          title="Close import"
         >
-          Close
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
         </button>
-      </div>
-      <div class="space-y-2 p-5">
-        <label for="paste-pgn-input" class="block text-xs font-medium text-neutral-600 dark:text-neutral-300">
-          Paste one or many PGN games (e.g. response body from <code class="font-mono">/games/YYYY/MM/pgn</code>):
+      </header>
+      <div data-import-target="dialogSlot"></div>
+    </dialog>
+    <dialog class="modal" aria-labelledby="paste-title" data-import-target="pasteDialog" closedby="any">
+      <header>
+        <h2 id="paste-title">Paste PGN</h2>
+        <button
+          type="button"
+          class="icon-button"
+          data-action="import#closePasteDialog"
+          aria-label="Close paste dialog"
+          title="Close paste dialog"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </header>
+      <form data-action="submit->import#submitPastedPgn">
+        <label
+          >Game notation<textarea
+            data-import-target="pasteTextarea"
+            rows="7"
+            required
+            placeholder="1. e4 e5 2. Nf3 Nc6 …"
+            autofocus
+          ></textarea>
         </label>
-        <textarea
-          id="paste-pgn-input"
-          rows="10"
-          autofocus
-          required
-          data-import-target="pasteTextarea"
-          placeholder='[Event "Live Chess"]&#10;[White "YourName"]&#10;...'
-          class="w-full rounded-xl border border-neutral-200 bg-neutral-50 p-3 font-mono text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-emerald-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100"
-        ></textarea>
-      </div>
-      <div class="flex items-center justify-end gap-2 border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
-        <button
-          type="button"
-          data-action="click->import#closePasteDialog"
-          class="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-        >
-          Import &amp; Analyze
-        </button>
-      </div>
-    </form>
-  </dialog>
-
-  <footer class="mx-auto mt-10 max-w-7xl border-t border-neutral-200/70 px-4 py-5 text-center text-xs text-neutral-500 sm:px-6 dark:border-neutral-800/70 dark:text-neutral-400">
-    Opening Doctor runs 100% in your browser using Stockfish 17.1 Lite WebAssembly, Lichess CC0 ECO openings (3,865 lines), chessops &amp; chessground. Your games never leave your device.
-  </footer>
-
-  <script type="module" src="/src/main.ts"></script>
-</body>
+        <p class="import-status" role="status" data-import-target="pasteError"></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn" data-action="import#closePasteDialog">Cancel</button
+          ><button class="btn primary" type="submit" data-import-target="busyButton">Analyze games</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

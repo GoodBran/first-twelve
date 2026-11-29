@@ -3,6 +3,8 @@ import { Application } from '@hotwired/stimulus';
 
 // Rails Blocks Pro & Free Stimulus controllers
 import ClipboardController from './controllers/rb/clipboard_controller.js';
+import SoundController from './controllers/rb/sound_controller.js';
+import PreviewController from './controllers/preview_controller.ts';
 import TabsController from './controllers/rb/tabs_controller.js';
 import ToastController from './controllers/rb/toast_controller.js';
 import TooltipController from './controllers/rb/tooltip_controller.js';
@@ -19,13 +21,15 @@ import { store, type ToastDetail } from './state/store.ts';
 const app = Application.start();
 
 // Register Rails Blocks UI controllers
+app.register('sound', SoundController);
+app.register('preview', PreviewController);
 app.register('tabs', TabsController);
 app.register('tree-view', TreeViewController);
 app.register('clipboard', ClipboardController);
 app.register('toast', ToastController);
 app.register('tooltip', TooltipController);
 
-// Register Opening Doctor domain controllers
+// Register chess study controllers
 app.register('theme', ThemeController);
 app.register('import', ImportController);
 app.register('analysis', AnalysisController);
@@ -49,4 +53,4 @@ store.addEventListener('toast:notify', (event: Event) => {
 });
 
 // Warm up ECO/EPD opening dictionary in the background
-void store.ensureEcoMap();
+void store.ensureEcoMap().catch(() => { /* An import retries and reports any failure inline. */ });

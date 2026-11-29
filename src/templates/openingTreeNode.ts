@@ -14,7 +14,7 @@ function healthBadge(
 ): TemplateResult {
   if (avgExitEvalCp === null) {
     return html`
-      <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+      <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
         ${Math.round(scoreRate * 100)}% score
       </span>
     `;
@@ -23,20 +23,20 @@ function healthBadge(
   const label = `Avg ${formatEvalCp(avgExitEvalCp)}`;
   if (worstHealth === 'weak') {
     return html`
-      <span class="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-500/30 dark:text-rose-300">
+      <span class="rounded-full bg-rose-500/15 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-500/30 dark:text-rose-300">
         Leak • ${label}
       </span>
     `;
   }
   if (worstHealth === 'shaky') {
     return html`
-      <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
+      <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-500/30 dark:text-amber-300">
         Shaky • ${label}
       </span>
     `;
   }
   return html`
-    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
+    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-300">
       Solid • ${label}
     </span>
   `;
@@ -67,20 +67,20 @@ function renderLeafButton(
     >
       <span class="flex min-w-0 items-center gap-2">
         <span class="size-2 shrink-0 rounded-full ${variationHealthDot(v)}" aria-hidden="true"></span>
-        <span class="shrink-0 font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+        <span class="shrink-0 font-mono text-xs text-neutral-500 dark:text-neutral-400">
           ${v.opening.eco}
         </span>
         <span class="truncate font-medium">${label}</span>
       </span>
 
       <span class="flex shrink-0 items-center gap-2 tabular-nums">
-        <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
+        <span class="text-xs text-neutral-500 dark:text-neutral-400">
           ${v.wins}W-${v.draws}D-${v.losses}L
         </span>
         ${
           v.avgPeakDrop !== null
             ? html`
-                <span class="min-w-[3.2rem] text-right font-mono text-[11px] font-semibold ${v.health === 'weak' ? 'text-rose-600 dark:text-rose-400' : v.health === 'shaky' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}">
+                <span class="min-w-[3.2rem] text-right font-mono text-xs font-semibold ${v.health === 'weak' ? 'text-rose-700 dark:text-rose-400' : v.health === 'shaky' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}">
                   ${v.health === 'strong' ? formatEvalCp(v.avgExitEvalCp) : `-${Math.round(v.avgPeakDrop)}%`}
                 </span>
               `
@@ -137,7 +137,7 @@ function renderVariationGroup(
           <span class="truncate font-semibold text-neutral-800 dark:text-neutral-200">
             ${group.variation}
           </span>
-          <span class="shrink-0 text-[11px] text-neutral-500 dark:text-neutral-400">
+          <span class="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">
             (${group.gameCount})
           </span>
         </span>
@@ -180,7 +180,7 @@ export function renderOpeningTree(
   if (families.length === 0) {
     return html`
       <div class="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
-        No openings match the current filters. Try lowering Min Games or clearing search.
+        No matching openings. Adjust the filters or clear the search.
       </div>
     `;
   }
