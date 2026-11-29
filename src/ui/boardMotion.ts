@@ -49,7 +49,9 @@ export function motionBoard(host: HTMLElement, config: Config): Api {
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
   const animation = () => ({ enabled: !preference.matches, duration: travelMs });
   host.style.setProperty('--piece-travel', travelMs + 'ms');
-  const board = Chessground(host, { ...config, animation: animation(), highlight: highlight(config) });
+  // Chessground rounds each square to device pixels. Share the actual board size with its overlay.
+  const board = Chessground(host, { addDimensionsCssVarsTo: host.parentElement ?? undefined, ...config,
+    animation: animation(), highlight: highlight(config) });
   let frame: Frame = config;
   const motionChanged = () => {
     board.state.animation.current = undefined;

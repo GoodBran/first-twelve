@@ -1,18 +1,52 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { openingCourses } from '../src/core/openingCourses.ts';
+import { modelGameLines, openingCourses } from '../src/core/openingCourses.ts';
 import { bookBranches, buildLibrary, LinePractice, lineId } from '../src/core/openingPractice.ts';
 import { finishDrill, newProgress } from '../src/core/openingProgress.ts';
+import { findCourses, indexCourses } from '../src/core/courseSearch.ts';
 
-const library = buildLibrary(JSON.parse(readFileSync(new URL('../public/eco-epd.json', import.meta.url), 'utf8')));
+const library = buildLibrary(JSON.parse(readFileSync(new URL('../public/eco-epd.json', import.meta.url), 'utf8')), modelGameLines);
 
 describe('opening courses and continuations', () => {
+  it('offers at least fifty distinct courses with substantive lessons for both sides', () => {
+    expect(openingCourses.length).toBeGreaterThanOrEqual(50);
+    expect(new Set(openingCourses.map(course => course.name)).size).toBe(openingCourses.length);
+    for (const course of openingCourses) {
+      expect(course.chapters.length).toBeGreaterThanOrEqual(5);
+      expect(course.chapters.every(chapter => chapter.moments.length >= 2)).toBe(true);
+    }
+  });
+
+  it('finds course names first and links variation and ECO matches to the right lesson', () => {
+    const catalog = indexCourses(openingCourses, new Map(library.map(line => [line.id, line])));
+    expect(findCourses(catalog, '', '')).toHaveLength(openingCourses.length);
+    expect(findCourses(catalog, 'grunfeld', '')[0].course.name).toBe('Grünfeld Defense');
+    const soltis = findCourses(catalog, 'Soltis', 'e4')[0];
+    expect(soltis.course.name).toBe('Dragon Sicilian');
+    const chapter = soltis.lesson!;
+    const line = library.find(item => item.pgn === chapter.pgn)!;
+    expect(line.name).toContain('Soltis');
+    expect(findCourses(catalog, line.eco, 'e4').some(match => match.course === soltis.course)).toBe(true);
+    expect(findCourses(catalog, 'Soltis', 'd4')).toEqual([]);
+  });
   it('resolves every chapter to a unique, playable catalog line for both colors', () => {
     expect(new Set(library.map(line => line.id)).size).toBe(library.length);
+    const chapterIds = new Set<string>();
     for (const course of openingCourses) {
-      for (const { pgn } of course.chapters) {
+      for (const { pgn, moments, check, modelGame } of course.chapters) {
         const line = library.find(item => item.id === lineId(pgn))!;
         expect(line?.pgn).toBe(pgn);
+        expect(!!line.modelGame).toBe(!!modelGame);
+        expect(chapterIds.has(line.id)).toBe(false);
+        chapterIds.add(line.id);
+        expect(check.question.trim()).not.toBe('');
+        expect(check.answer.trim()).not.toBe('');
+        let previous = 0;
+        for (const { ply, note } of moments) {
+          expect(Number.isInteger(ply) && ply > previous && ply <= line.plies).toBe(true);
+          expect(note.trim()).not.toBe('');
+          previous = ply;
+        }
         for (const side of ['white', 'black'] as const) {
           const practice = new LinePractice(line, side);
           practice.seek(line.plies);
@@ -21,6 +55,12 @@ describe('opening courses and continuations', () => {
         }
       }
     }
+  });
+
+  it('keeps model games playable without offering their moves as book continuations', () => {
+    const game = library.find(line => line.modelGame)!;
+    const opening = library.find(line => !line.modelGame && game.id.startsWith(line.id + '~'))!;
+    expect(bookBranches([opening, game], opening, opening.plies, 'white')).toEqual([]);
   });
 
   it('offers legal, distinct alternatives at the selected position and restores the branch point', () => {

@@ -497,6 +497,10 @@ cg-board square.oc.move-dest {
   font-weight: 700;
   color: #1e3427;
 }
+.cg-wrap coords.files { left: 0; bottom: 1px; height: auto; line-height: 1; text-align: right; }
+.cg-wrap coords.files coord { flex: 1 1 0; padding-right: 2px; }
+.cg-wrap coords.ranks:not(.left) { left: 0; top: 0; }
+.cg-wrap coords.ranks:not(.left) coord { flex: 1 1 0; transform: none; padding: 2px 0 0 2px; line-height: 1; }
 .study-controls {
   display: flex;
   align-items: center;

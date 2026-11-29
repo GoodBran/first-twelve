@@ -3,7 +3,7 @@ import { castlingSide, Chess, normalizeMove } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import type { NormalMove, SquareName } from 'chessops/types';
 import { kingCastlesTo, makeSquare, makeUci, parseUci } from 'chessops/util';
-import type { Color, EcoEpdMap } from './types.ts';
+import type { Color, EcoEntryTuple, EcoEpdMap } from './types.ts';
 
 export interface BookLine {
   id: string;
@@ -12,6 +12,7 @@ export interface BookLine {
   pgn: string;
   plies: number;
   searchText: string;
+  modelGame?: boolean;
 }
 
 function tokens(pgn: string): string[] {
@@ -22,7 +23,7 @@ function tokens(pgn: string): string[] {
     .filter(Boolean);
 }
 
-function searchText(text: string): string {
+export function normalizeOpeningSearch(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -40,15 +41,13 @@ export function lineUrl(pgn: string, side: Color): string {
   return '#/openings/' + side + '/' + encodeURIComponent(lineId(pgn));
 }
 
-export function buildLibrary(map: EcoEpdMap): BookLine[] {
-  return Object.values(map)
-    .map(([eco, name, pgn]) => ({
-      id: lineId(pgn), eco,
-      name,
-      pgn,
-      plies: tokens(pgn).length,
-      searchText: searchText(eco + ' ' + name),
-    }))
+function bookLine([eco, name, pgn]: EcoEntryTuple): BookLine {
+  return { id: lineId(pgn), eco, name, pgn, plies: tokens(pgn).length, searchText: normalizeOpeningSearch(eco + ' ' + name) };
+}
+
+export function buildLibrary(map: EcoEpdMap, modelGames: EcoEntryTuple[] = []): BookLine[] {
+  return Object.values(map).map(bookLine)
+    .concat(modelGames.map(entry => ({ ...bookLine(entry), modelGame: true })))
     .sort((a, b) => a.name.localeCompare(b.name) || a.plies - b.plies || a.pgn.localeCompare(b.pgn));
 }
 
@@ -67,7 +66,7 @@ export function findLines(
   side: Color,
   browseAll: boolean,
 ): BookLine[] {
-  const terms = searchText(query).split(' ').filter(Boolean);
+  const terms = normalizeOpeningSearch(query).split(' ').filter(Boolean);
   const matches = library.filter(
     (line) =>
       line.plies >= (side === 'white' ? 1 : 2) && terms.every((term) => line.searchText.includes(term)),
@@ -82,7 +81,7 @@ export function bookBranches(library: BookLine[], current: BookLine, ply: number
   const prefix = moves.slice(0, ply).join('~') + (ply ? '~' : '');
   const branches = new Map<string, { san: string; line: BookLine; count: number }>();
   for (const line of library) {
-    if (line.plies <= ply || (side === 'black' && line.plies < 2) || !line.id.startsWith(prefix)) continue;
+    if (line.modelGame || line.plies <= ply || (side === 'black' && line.plies < 2) || !line.id.startsWith(prefix)) continue;
     const san = line.id.slice(prefix.length).split('~', 1)[0];
     if (san === moves[ply]) continue;
     const match = branches.get(san);
