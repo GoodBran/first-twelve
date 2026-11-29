@@ -122,6 +122,7 @@ export function parseChessComPgn(
       const clkSec = parseClockComment(node.comments);
 
       moves.push({
+        book: !!ecoMap[epdAfter],
         ply,
         moveNumber: Math.ceil(ply / 2),
         color,

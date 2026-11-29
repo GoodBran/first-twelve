@@ -3,6 +3,8 @@ import { makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import { positionAt, replay } from './gamePractice.ts';
 import { describeMove, readPracticeMove } from './openingPractice.ts';
+import type { PositionEval } from './types.ts';
+import { gradeMove, type MoveQuality } from './moveQuality.ts';
 
 export interface PlayOnSource {
   fen: string;
@@ -16,7 +18,7 @@ export function openPlayOn(source: PlayOnSource) {
 }
 
 export class AnalysisLine {
-  readonly frames;
+  readonly frames: (ReturnType<typeof replay>[number] & { uci?: string; evaluation?: PositionEval; grade?: MoveQuality })[];
   constructor(fen: string) { this.frames = replay(fen, []); }
   get frame() { return this.frames[this.frames.length - 1]; }
   get position() { return positionAt(this.frame.fen); }
@@ -38,7 +40,8 @@ export class AnalysisLine {
     const after = before.clone();
     after.play(move);
     next.detail = describeMove(before, move, makeSan(before, move), after);
-    this.frames.push(next);
+    const uci = makeUci(move);
+    this.frames.push({ ...next, uci, grade: gradeMove(this.frame.fen, uci, this.frame.evaluation) });
     return true;
   }
   undo(engineReplies: boolean) {

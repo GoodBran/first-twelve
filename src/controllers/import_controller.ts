@@ -137,23 +137,27 @@ export default class ImportController extends Controller {
   private abortController: AbortController | null = null;
   private archiveLookupController: AbortController | null = null;
   private busy = false;
-  private sampleSession = false;
   private syncSummary = () => {
     const count = store.games.length;
     this.loadedSummaryTarget.textContent = [
-      this.sampleSession ? store.playerName + ' · Sample' : store.playerName,
+      store.isSample ? store.playerName + ' · Sample' : store.playerName,
       count + (count === 1 ? ' game' : ' games'),
     ].join(' · ');
   };
+  private syncGames = () => {
+    this.syncSummary();
+    if (!this.usernameInputTarget.value) this.usernameInputTarget.value = store.chessComUsername;
+  };
 
   connect(): void {
-    store.addEventListener('games:changed', this.syncSummary);
+    store.addEventListener('games:changed', this.syncGames);
     store.addEventListener('filters:changed', this.syncSummary);
     this.populateDefaultMonths();
+    this.syncGames();
   }
 
   disconnect(): void {
-    store.removeEventListener('games:changed', this.syncSummary);
+    store.removeEventListener('games:changed', this.syncGames);
     store.removeEventListener('filters:changed', this.syncSummary);
     this.abortController?.abort();
     this.archiveLookupController?.abort();
@@ -335,11 +339,11 @@ export default class ImportController extends Controller {
     await this.runImport(() => this.ingest(SAMPLE_PGN, 'Sample games', true), 'Loading sample games…');
   }
 
-  private async ingest(pgn: string, label: string, sample = false, playerName?: string): Promise<number> {
+  private async ingest(pgn: string, label: string, sample = false, chessComUsername?: string) {
     const result = await store.ingestPgnText(pgn, label, {
-      replace: sample || this.sampleSession || !store.games.length,
+      sample,
       autoAnalyze: true,
-      playerName,
+      chessComUsername,
     });
     if (!result.added) {
       throw new Error(
@@ -348,12 +352,10 @@ export default class ImportController extends Controller {
           : 'No playable games found. Use standard chess PGN with at least two full moves.',
       );
     }
-    this.sampleSession = sample;
-    this.syncSummary();
-    return result.added;
+    return result;
   }
 
-  private async runImport(importGames: () => Promise<number>, message: string): Promise<void> {
+  private async runImport(importGames: () => Promise<{ added: number; saved: boolean }>, message: string): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     const status = this.pasteDialogTarget.open ? this.pasteErrorTarget : this.statusTextTarget;
@@ -362,7 +364,7 @@ export default class ImportController extends Controller {
       button.disabled = true;
     });
     try {
-      const added = await importGames();
+      const { added, saved } = await importGames();
       if (this.pasteDialogTarget.open) {
         this.pasteDialogTarget.close();
         this.pasteTextareaTarget.value = '';
@@ -370,7 +372,14 @@ export default class ImportController extends Controller {
       if (this.importDialogTarget.open) this.importDialogTarget.close();
       status.textContent = '';
       document.querySelector<HTMLElement>('#practice-heading')?.focus();
-      store.notify({ type: 'success', title: added + (added === 1 ? ' game loaded' : ' games loaded') });
+      const title = added + (added === 1 ? ' game loaded' : ' games loaded');
+      const sample = store.isSample;
+      // Closing a dialog moves the toast host back to the desk.
+      requestAnimationFrame(() => {
+        if (sample) store.notify({ type: 'success', title });
+        else if (saved) store.notify({ type: 'success', title, message: 'Saved in this browser for your next visit.' });
+        else store.notify({ type: 'warning', title, message: 'This browser couldn’t save these games. Import them again on your next visit.' });
+      });
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Could not import these games.';
       if (error instanceof DOMException && error.name === 'AbortError') status.textContent = '';
@@ -382,11 +391,26 @@ export default class ImportController extends Controller {
     }
   }
 
-  clearAll(): void {
-    if (!window.confirm('Remove all games from this review?')) return;
-    this.sampleSession = false;
-    store.clearGames();
-    this.statusTextTarget.textContent = '';
-    document.querySelector<HTMLElement>('#welcome-title')?.focus();
+  async clearAll(): Promise<void> {
+    if (this.busy) return;
+    const sample = store.isSample;
+    if (!window.confirm(sample ? 'Close the sample games?' : 'Remove all imported games saved in this browser?')) return;
+    this.busy = true;
+    try {
+      await store.clearGames();
+      if (!sample) {
+        this.usernameInputTarget.value = '';
+        this.archiveLookupController?.abort();
+        this.loadedArchivesForUser = '';
+        this.archives = [];
+        this.populateDefaultMonths();
+      }
+      this.statusTextTarget.textContent = '';
+      document.querySelector<HTMLElement>(store.games.length ? '#practice-heading' : '#welcome-title')?.focus();
+    } catch {
+      store.notify({ type: 'error', title: 'Couldn’t clear saved games', message: 'Your review is still open. Try clearing the games again.' });
+    } finally {
+      this.busy = false;
+    }
   }
 }

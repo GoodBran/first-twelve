@@ -1,6 +1,7 @@
 import { playSound } from '../ui/sound.ts';
 import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
+import { clearLibrary, readLibrary, saveImportedGames, saveLibraryPlayer } from '../core/gameLibrary.ts';
 import { practiceEpds, recentPracticeGames } from '../core/gamePractice.ts';
 import {
   buildVariationReports,
@@ -36,12 +37,19 @@ function defaultFilters(): AnalysisFilters {
     minGames: 1, searchQuery: '', sortBy: 'priority' };
 }
 
-class AppStore extends EventTarget {
+export class AppStore extends EventTarget {
   ecoMap: EcoEpdMap | null = null;
   games: ParsedGame[] = [];
   playerName = '';
   availablePlayers: Array<{ name: string; count: number }> = [];
   sourceLabels: string[] = [];
+  chessComUsername = '';
+  private restoration?: Promise<void>;
+  private beforeSample?: { games: ParsedGame[]; sources: string[]; player: string };
+
+  get isSample(): boolean {
+    return !!this.beforeSample;
+  }
 
   evalMap = new Map<string, PositionEval>();
   deepEvalMap = new Map<string, PositionEval>();
@@ -89,36 +97,75 @@ class AppStore extends EventTarget {
     return this.ecoMap;
   }
 
+  restoreLibrary(): Promise<void> {
+    return this.restoration ??= readLibrary().then(library => {
+      if (!library.games.length) return;
+      this.chessComUsername = library.username ?? '';
+      this.showGames(library.games, library.sources, library.player);
+      if (library.games.some(game => game.moves[0]?.book === undefined)) {
+        // Older saved games can look up their book moves without reimporting the PGN.
+        void this.ensureEcoMap().then(() => this.emit('reports:updated')).catch(() => {});
+      }
+      void this.startAnalysis();
+    }, () => {
+      this.notify({ type: 'warning', title: 'Couldn’t open saved games in this browser' });
+    });
+  }
+
   async ingestPgnText(
     pgnText: string,
     sourceLabel: string,
-    options: { replace?: boolean; autoAnalyze?: boolean; playerName?: string } = {},
-  ): Promise<{ added: number; total: number; skippedVariants: number; skippedShort: number }> {
-    const ecoMap = await this.ensureEcoMap();
-    const existingIds = options.replace
-      ? undefined
-      : new Set(this.games.map((g) => g.id));
+    options: { sample?: boolean; autoAnalyze?: boolean; chessComUsername?: string } = {},
+  ) {
+    const [ecoMap] = await Promise.all([this.ensureEcoMap(), this.restoreLibrary()]);
+    const personal = this.beforeSample ?? {
+      games: this.games, sources: this.sourceLabels, player: this.playerName,
+    };
+    const existingIds = options.sample ? undefined : new Set(personal.games.map(game => game.id));
 
     const parsed = parseChessComPgn(pgnText, ecoMap, existingIds);
 
     if (!parsed.games.length) {
-      return { added: 0, total: this.games.length, skippedShort: parsed.skippedShort, skippedVariants: parsed.skippedVariants };
+      return {
+        added: 0, total: personal.games.length, saved: false,
+        skippedShort: parsed.skippedShort, skippedVariants: parsed.skippedVariants,
+      };
     }
 
-    if (options.replace) {
+    if (options.sample || this.isSample || !this.games.length) {
       this.filters = defaultFilters();
       this.inspected = false;
       enginePool.cancel();
-      this.games = parsed.games;
-      this.sourceLabels = [sourceLabel];
       this.analysisStatus = 'idle';
-    } else {
-      this.games = [...this.games, ...parsed.games];
-      if (!this.sourceLabels.includes(sourceLabel)) {
-        this.sourceLabels = [...this.sourceLabels, sourceLabel];
-      }
     }
 
+    let saved = false;
+    if (options.sample) {
+      this.beforeSample = personal;
+      this.showGames(parsed.games, [sourceLabel]);
+    } else {
+      const player = options.chessComUsername || personal.player || parsed.detectedPlayer || '';
+      try {
+        await saveImportedGames(parsed.games, sourceLabel, player, options.chessComUsername);
+        saved = true;
+      } catch {
+        // Keep the review playable when storage is blocked or full.
+      }
+      this.beforeSample = undefined;
+      if (options.chessComUsername) this.chessComUsername = options.chessComUsername;
+      this.showGames([...personal.games, ...parsed.games], [...new Set([...personal.sources, sourceLabel])], player);
+    }
+
+    if (options.autoAnalyze) void this.startAnalysis();
+    return {
+      added: parsed.games.length, total: this.games.length, saved,
+      skippedVariants: parsed.skippedVariants, skippedShort: parsed.skippedShort,
+    };
+  }
+
+  private showGames(games: ParsedGame[], sources: string[], player?: string): void {
+    this.games = games;
+    this.sourceLabels = sources;
     // Recompute player frequencies across all loaded games
     const playerCounts = new Map<string, { name: string; count: number }>();
     for (const g of this.games) {
@@ -133,34 +180,29 @@ class AppStore extends EventTarget {
       (a, b) => b.count - a.count,
     );
 
-    if (!this.playerName || options.replace) {
-      this.playerName = this.availablePlayers[0]?.name ?? '';
-    }
-
-    const requestedPlayer = options.playerName?.toLowerCase();
-    if (requestedPlayer) {
-      const match = this.availablePlayers.find(p => p.name.toLowerCase() === requestedPlayer);
-      if (match) this.playerName = match.name;
-    }
+    const requested = player?.toLowerCase();
+    const selected = this.availablePlayers.find(p => p.name.toLowerCase() === requested);
+    this.playerName = selected?.name ?? this.availablePlayers[0]?.name ?? '';
     this.selectAvailableColor();
 
     this.recomputeReports(true);
     this.emit('games:changed');
-
-    if (options.autoAnalyze && this.games.length > 0) {
-      void this.startAnalysis();
-    }
-
-    return {
-      added: parsed.games.length,
-      total: this.games.length,
-      skippedVariants: parsed.skippedVariants,
-      skippedShort: parsed.skippedShort,
-    };
   }
 
-  clearGames(): void {
+  async clearGames(): Promise<void> {
+    await this.restoreLibrary();
+    const personal = this.beforeSample;
+    if (!personal) {
+      await clearLibrary();
+      this.chessComUsername = '';
+    }
+    this.beforeSample = undefined;
     enginePool.cancel();
+    if (personal?.games.length) {
+      this.showGames(personal.games, personal.sources, personal.player);
+      void this.startAnalysis();
+      return;
+    }
     this.games = [];
     this.sourceLabels = [];
     this.playerName = '';
@@ -194,6 +236,11 @@ class AppStore extends EventTarget {
     this.selectedGameId = null;
     this.recomputeReports(true);
     this.emit('filters:changed');
+    if (!this.isSample) {
+      void saveLibraryPlayer(name).catch(() => {
+        this.notify({ type: 'warning', title: 'Couldn’t save your player selection' });
+      });
+    }
   }
 
   private selectAvailableColor(): void {
@@ -406,7 +453,11 @@ class AppStore extends EventTarget {
     const game = this.games.find((g) => g.id === gameId);
     const move = game?.moves[ply - 1];
     if (move) {
-      void this.requestDeepEval(move.epdBefore);
+      void this.requestDeepEval(move.epdBefore).then(() => {
+        if (this.selectedGameId === gameId && this.selectedPly === ply && !this.evalMap.has(move.epdAfter)) {
+          return this.requestDeepEval(move.epdAfter);
+        }
+      });
     }
   }
 

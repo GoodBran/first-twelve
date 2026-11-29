@@ -60,5 +60,4 @@ store.addEventListener('toast:notify', (event: Event) => {
   );
 });
 
-// Warm up ECO/EPD opening dictionary in the background
-void store.ensureEcoMap().catch(() => { /* An import retries and reports any failure inline. */ });
+void store.restoreLibrary();

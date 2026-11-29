@@ -119,10 +119,17 @@ button:disabled {
   justify-content: space-between;
 }
 .brand {
-  display: block;
+  display: flex;
+  align-items: center;
   flex: 0 1 auto;
+  width: 216px;
+  min-height: 44px;
   max-width: 62%;
   color: var(--ink);
+}
+.brand svg {
+  width: 100%;
+  height: auto;
 }
 .appearance-tools {
   gap: 4px;

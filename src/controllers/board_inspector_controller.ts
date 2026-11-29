@@ -21,19 +21,21 @@ import type {
   MistakeCluster,
   MoveAnalysis,
   ParsedGame,
+  ParsedMove,
+  PositionEval,
   VariationReport,
 } from '../core/types.ts';
 import { lineUrl, readPracticeMove } from '../core/openingPractice.ts';
 import { openPlayOn } from '../core/playOn.ts';
-import { positionAt } from '../core/gamePractice.ts';
+import { positionAt, replay } from '../core/gamePractice.ts';
+import { explainQuality, gradeMove, type MoveQuality } from '../core/moveQuality.ts';
+import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 import { reviewLine, type ReviewFrame } from '../core/reviewLine.ts';
 import { compactLayout } from './compact_disclosure_controller.ts';
 import { playBoardMove } from '../ui/sound.ts';
 import { store } from '../state/store.ts';
 import { renderEvalChart } from '../templates/evalChart.ts';
 import { iconCheck, iconCopy, iconExternal, iconTarget } from '../templates/icons.ts';
-
-const moveAnnotation = { good: '', inaccuracy: '?!', mistake: '?', blunder: '??' };
 
 function uciToArrow(uci: string | null, brush: 'red' | 'green' | 'blue'): DrawShape | null {
   if (!uci || uci.length < 4) return null;
@@ -48,7 +50,7 @@ export default class BoardInspectorController extends Controller {
   static targets = [
     'header',
     'mistakesStrip',
-    'boardHost',
+    'boardHost', 'marker',
     'evalBarFill',
     'evalBarLabel',
     'navMeta',
@@ -69,6 +71,7 @@ export default class BoardInspectorController extends Controller {
   declare readonly headerTarget: HTMLElement;
   declare readonly mistakesStripTarget: HTMLElement;
   declare readonly boardHostTarget: HTMLElement;
+  declare readonly markerTarget: HTMLElement;
   declare readonly evalBarFillTarget: HTMLElement;
   declare readonly evalBarLabelTarget: HTMLElement;
   declare readonly navMetaTarget: HTMLElement;
@@ -99,6 +102,18 @@ export default class BoardInspectorController extends Controller {
   declare readonly bestCaptionTarget: HTMLElement;
 
   private cg: ChessgroundApi | null = null;
+  private grades = new WeakMap<ParsedMove, { before?: PositionEval; after?: PositionEval; book: boolean; grade?: MoveQuality }>();
+
+  private moveGrade(move: ParsedMove) {
+    const before = store.deepEvalMap.get(move.epdBefore) ?? store.evalMap.get(move.epdBefore);
+    const after = store.deepEvalMap.get(move.epdAfter) ?? store.evalMap.get(move.epdAfter);
+    const book = move.book ?? !!store.ecoMap?.[move.epdAfter];
+    const previous = this.grades.get(move);
+    if (previous && previous.before === before && previous.after === after && previous.book === book) return previous.grade;
+    const grade = gradeMove(move.fenBefore, move.uci, before, after, book);
+    this.grades.set(move, { before, after, book, grade });
+    return grade;
+  }
   private playedCg: ChessgroundApi | null = null;
   private bestCg: ChessgroundApi | null = null;
   private comparing = false;
@@ -201,7 +216,8 @@ export default class BoardInspectorController extends Controller {
     const movePrefix = `${move.moveNumber}${move.color === 'white' ? '.' : '…'} ${move.san}`;
     const continuation = (first: string, second: string, san: string) =>
       first + ' ' + (move.color === 'white' ? san : second);
-    this.playedCaptionTarget.textContent = step === 2 ? continuation(movePrefix, playedLabel, reply.san) : playedLabel;
+    render(html`${step === 2 ? continuation(movePrefix, playedLabel, reply.san) : playedLabel}
+      ${qualityBadge(played ? this.moveGrade(played) : undefined)}`, this.playedCaptionTarget);
     this.bestCaptionTarget.textContent = step === 2 ? continuation(frames[0].notation, best.notation, best.san) : best?.notation ?? before;
     const config = (fen: string, uci?: string): Config => ({
       fen, orientation,
@@ -563,7 +579,7 @@ export default class BoardInspectorController extends Controller {
                       : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-300'}"
                   >
                     <span class="font-mono">
-                      ${c.moveNumber}.${c.ply % 2 === 0 ? '..' : ''} ${c.playedSan}${moveAnnotation[c.severity]}
+                      ${c.moveNumber}.${c.ply % 2 === 0 ? '..' : ''} ${c.playedSan} ${qualityBadge(c.severity)}
                     </span>
                     <span class="text-xs text-rose-700 dark:text-rose-400">
                       -${Math.round(c.avgWinPctLoss)}%
@@ -608,7 +624,10 @@ export default class BoardInspectorController extends Controller {
     const best = line.frames[0];
     const bestUci = best?.uci ?? null;
     const sameMove = !!best && moveObj?.san === best.san;
-    const severity = moveEval?.isUserMove && !sameMove ? moveEval.severity : 'good';
+    const grade = moveObj ? this.moveGrade(moveObj) : undefined;
+    const severity = grade === 'blunder' || grade === 'mistake' || grade === 'inaccuracy' ? grade : 'good';
+    const playedSquare = moveObj && grade ? replay(displayFen, [moveObj.uci])[1]?.squares?.[1] : undefined;
+    render(boardQuality(grade, playedSquare, orientation), this.markerTarget);
     this.reviewTarget.hidden = this.comparing;
     this.comparisonTarget.hidden = !this.comparing;
     if (this.comparing && moveObj) this.renderComparison(game, ply, line.frames, orientation);
@@ -664,23 +683,27 @@ export default class BoardInspectorController extends Controller {
     }
 
     // Takeaway & MultiPV Candidate Lines Box
-    const annotation = moveAnnotation[severity];
     const turn = moveObj ? `${moveObj.moveNumber}${moveObj.color === 'white' ? '.' : '…'}` : '';
     render(html`
       <div class="decision-title"><h3><span class="desk-review-label">Move review</span><span class="mobile-turn">${moveObj?.color === 'black' ? 'Black' : 'White'} to play</span></h3>
-        ${severity !== 'good' ? html`<span class="loss-label">${severity}</span>` : ''}
+        ${grade ? qualityBadge(grade, true) : html`<small class="minor">Unrated</small>`}
       </div>
       <div class="decision-pair" aria-live="polite" aria-atomic="true">
         <div class="decision-choice played" data-severity=${severity}><span>Played</span>
-          <strong>${turn} ${moveObj?.san ?? '—'}${annotation}</strong></div>
+          <strong>${turn} ${moveObj?.san ?? '—'}</strong></div>
         <div class="decision-choice best"><span>Engine choice</span>
           <strong>${best?.notation ?? '—'}</strong></div>
       </div>
-      <p class="decision-note">${sameMove ? 'The played move matches Stockfish’s choice.'
-        : line.explanation || (moveEval && severity !== 'good'
+      <p class="decision-note">${explainQuality(grade, displayFen, baseEval) || (sameMove ? 'The played move matches Stockfish’s choice.'
+        : line.explanation || (moveEval?.isUserMove && severity !== 'good'
           ? `Estimated win chance fell from ${Math.round(moveEval.winPctBefore)}% to ${Math.round(moveEval.winPctAfter)}%.`
-          : !best ? 'The engine choice appears when this position is evaluated.' : '')}</p>
+          : !best ? 'The engine choice appears when this position is evaluated.' : ''))}</p>
       <button class="btn primary small" @click=${() => explore()}>Play from here</button>
+      <details class="game-score"><summary>Game moves</summary>
+        <div class="grade-score" role="group" aria-label="Game moves">${game.moves.map(m => html`
+          <button type="button" class="quality-move" aria-pressed=${m.ply === ply}
+            @click=${() => store.selectGameAndPly(game.id, m.ply)}>${m.moveNumber}${m.color === 'white' ? '.' : '…'} ${m.san}
+            ${qualityBadge(this.moveGrade(m))}</button>`)}</div></details>
     `, this.decisionTarget);
     const multiPv = deepEval?.multiPv ?? [];
     const userSign = report.userColor === 'white' ? 1 : -1;

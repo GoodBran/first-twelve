@@ -100,9 +100,11 @@
 
     <header class="masthead">
       <div class="shell masthead-inner">
-        <svg class="brand" width="216" height="40" role="img" aria-label="First Twelve">
-          <use href="./first-twelve.svg#signature" width="100%" height="100%"></use>
-        </svg>
+        <a class="brand" href="#/" aria-label="First Twelve home" data-action="game-practice#goHome">
+          <svg viewBox="0 0 345 64" aria-hidden="true" focusable="false">
+            <use href="./first-twelve.svg#signature" width="100%" height="100%"></use>
+          </svg>
+        </a>
         <span class="desk-label">Study desk</span>
         <a class="school-exit text-button" href="#/">Study desk</a>
         <details class="desk-menu compact-disclosure" data-controller="compact-disclosure"
@@ -408,7 +410,8 @@
               <div class="position-grid" data-board-inspector-target="review">
                 <div class="board-column">
                   <div class="position-board">
-                    <div data-board-inspector-target="boardHost" role="img"></div>
+                    <div class="graded-board"><div class="board-mount" data-board-inspector-target="boardHost" role="img"></div>
+                      <div data-board-inspector-target="marker"></div></div>
                     <div class="eval-track" aria-hidden="true">
                       <div data-board-inspector-target="evalBarFill"></div>
                     </div>

@@ -16,6 +16,7 @@ import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type StudyMo
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
+import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
 type Shelf = 'courses' | 'library' | 'repertoire';
 const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', repertoire: 'My repertoire' };
@@ -372,11 +373,12 @@ export default class extends Controller {
           this.notebook.update(this.side, p.line.id, entry => { entry.saved = !entry.saved; }); this.renderLesson(p);
         }}>${rec.saved ? 'Saved to repertoire' : 'Save to repertoire'}</button></div></div>
       <div class="lesson-grid">
-        <div class="lesson-board-column"><div class="lesson-board" ${ref(this.boardMount)} role="group"
+        <div class="lesson-board-column"><div class="lesson-board"><div class="board-mount" ${ref(this.boardMount)} role="group"
           aria-label=${sideName(this.side) + ' opening board'} @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
+          ${boardQuality(study ? 'book' : undefined, p.steps[p.ply - 1]?.squares[1], this.side)}</div>
           <div class="lesson-board-controls">
             ${study ? html`<button class="btn small" ?disabled=${p.ply === 0} aria-label="Previous move" title="Previous move" @click=${() => this.seek(p.ply - 1)}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
-              <span>${p.ply ? moveLabel(p.ply - 1, p.steps[p.ply - 1].san) : 'Starting position'}</span>
+              <span>${p.ply ? html`${moveLabel(p.ply - 1, p.steps[p.ply - 1].san)} ${qualityBadge('book', true)}` : 'Starting position'}</span>
               <button class="btn small" ?disabled=${!p.next} aria-label="Next move" title="Next move" @click=${() => this.seek(p.ply + 1)}><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>` :
               html`<span>Playing as ${sideName(this.side)}</span><span>${p.playedTurns} / ${p.totalTurns} moves</span>`}
           </div></div>

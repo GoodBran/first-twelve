@@ -15,6 +15,8 @@ import type { ParsedGame } from '../core/types.ts';
 import { StockfishWorkerClient } from '../engine/stockfishWorker.ts';
 import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
+import { gradeMove, qualityFromLoss, type MoveQuality } from '../core/moveQuality.ts';
+import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
 type Branch = 'game' | 'better' | 'candidate';
 const storageKey = 'first-twelve.practice.v1';
@@ -64,6 +66,7 @@ export default class extends Controller {
   private branch: Branch = 'better';
   private step = 0;
   private candidate: string[] = [];
+  private candidateGrade?: MoveQuality;
   private selection = '';
   private note = '';
   private saveStatus = '';
@@ -113,6 +116,27 @@ export default class extends Controller {
     this.renderJournal();
     this.refresh();
   };
+
+  goHome(event: MouseEvent): void {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    this.showPractice();
+    const focusHome = () => {
+      document.getElementById(store.games.length ? 'practice-heading' : 'welcome-title')?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    };
+    if (location.hash !== (event.currentTarget as HTMLAnchorElement).hash) {
+      window.addEventListener('hashchange', focusHome, { once: true });
+      return;
+    }
+    event.preventDefault();
+    if (history.state?.playOn) {
+      // Play from here adds a history entry at the desk's existing URL.
+      window.addEventListener('popstate', focusHome, { once: true });
+      history.back();
+    } else {
+      focusHome();
+    }
+  }
 
   showPractice(): void {
     this.deskTarget.hidden = false;
@@ -239,6 +263,7 @@ export default class extends Controller {
     this.branch = 'better';
     this.step = 0;
     this.candidate = [];
+    this.candidateGrade = undefined;
     const prior = this.reviews.find(item => item.lesson.id === lesson.id);
     this.note = prior?.note ?? '';
     this.habit = prior?.habit ?? '';
@@ -306,6 +331,7 @@ export default class extends Controller {
     else if (chance - lesson.afterChance > 5) this.feedback = san + ' improves on the game move. Compare it with the better line.';
     else this.feedback = 'Look at what your opponent can play after ' + san + '.';
     this.roundSolved = lesson.beforeChance - chance <= 5;
+    this.candidateGrade = qualityFromLoss(lesson.beforeChance - chance);
     if (!this.results.has(lesson.id)) this.results.set(lesson.id, this.roundSolved);
     this.revealed = true;
     this.step = 1;
@@ -368,13 +394,27 @@ export default class extends Controller {
     const lines = { game, better, candidate };
     const frames = lines[this.branch];
     const frame = frames[this.step] ?? frames[0];
+    const variations = { game: lesson.gameLine, better: lesson.betterLine, candidate: this.candidate };
+    const epd = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
+    const grades = frames.map((f, i) => {
+      if (!i || !this.revealed) return;
+      const fen = frames[i - 1].fen;
+      const grade = gradeMove(fen, variations[this.branch][i - 1], store.evalMap.get(epd(fen)), store.evalMap.get(epd(f.fen)));
+      if (grade) return grade;
+      if (f.san.endsWith('#')) return 'best';
+      if (i === 1) {
+        if (this.branch === 'better') return 'best';
+        if (this.branch === 'game') return qualityFromLoss(lesson.beforeChance - lesson.afterChance);
+        return this.candidateGrade;
+      }
+    });
     const pos = positionAt(frame.fen);
     const interactive = !this.revealed && !this.worker;
     const deck = this.deck;
     const round = deck.findIndex(item => item.id === lesson.id) + 1;
     const isExample = quickChallenges.some(item => item.id === lesson.id);
     const boardTitle = this.revealed && this.step ? 'After ' + frame.notation : side + ' to move';
-    const subhead = this.savedActive ? 'Saved position' : isExample ? 'Quick challenge' : store.sourceLabels.includes('Sample games') ? 'From a sample game' : 'From your game';
+    const subhead = this.savedActive ? 'Saved position' : isExample ? 'Quick challenge' : store.isSample ? 'From a sample game' : 'From your game';
     const pattern = lesson.player ? repeatedHabit(this.reviews, lesson.player) : undefined;
     const reply = game[2];
     const explain = lesson.id === 'example-diagonal' ? 'The f-pawn has left f2. From h4 the queen checks along h4–e1, and White has no escape.' :
@@ -387,10 +427,12 @@ export default class extends Controller {
         <div class="round-counter"><span>Round ${round || 1} / ${deck.length}</span><div class="round-pips" aria-hidden="true">${deck.map(item =>
           html`<i class=${item.id === lesson.id ? 'current' : this.results.has(item.id) ? 'done' : ''}></i>`)}</div></div></header>
       <div class="practice-layout">
-        <div class="trainer-board" ${ref(this.boardMount)} aria-label=${side + ' practice board'}
+        <div class="trainer-board"><div class="board-mount" ${ref(this.boardMount)} aria-label=${side + ' practice board'}
           @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
+          ${boardQuality(grades[this.step], frame.squares?.[1], original.turn)}</div>
         <div class="practice-instructions">
-          <p class="turn-chip"><i class=${pos.turn}></i>${this.revealed ? frame.notation || 'Starting position' : isExample ? side + ' to move' : lesson.source}</p>
+          <p class="turn-chip"><i class=${pos.turn}></i>${this.revealed ? frame.notation || 'Starting position' : isExample ? side + ' to move' : lesson.source}
+            ${qualityBadge(grades[this.step], true)}</p>
           ${this.revealed ? html`
             <h3 class="round-verdict">${this.roundSolved ? 'Found it!' : 'See the idea'}</h3>
             <p role="status" class="practice-feedback">${this.feedback}</p>
@@ -408,7 +450,7 @@ export default class extends Controller {
             <div class="practice-line" role="group" aria-label="Replay moves">
               ${frames.map((f, i) => html`<button aria-pressed=${i === this.step} @click=${() => {
                 this.step = i; this.updateBoard(); if (i) playBoardMove(f.san);
-              }}>${f.notation || 'Start'}</button>`)}
+              }}>${f.notation || 'Start'} ${qualityBadge(grades[i])}</button>`)}
             </div>
             <div class="practice-reflection">
               <label>What did you miss?

@@ -23,6 +23,7 @@ export interface ClassifiedOpening {
 }
 
 export interface ParsedMove {
+  book?: boolean;
   ply: number; // 1-based half-move number
   moveNumber: number; // 1-based full-move number
   color: Color;
