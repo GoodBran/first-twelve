@@ -1,3 +1,4 @@
+import { attacks } from 'chessops/attacks';
 import { castlingSide, Chess, normalizeMove } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import type { NormalMove, SquareName } from 'chessops/types';
@@ -5,6 +6,7 @@ import { kingCastlesTo, makeSquare, makeUci, parseUci } from 'chessops/util';
 import type { Color, EcoEpdMap } from './types.ts';
 
 export interface BookLine {
+  id: string;
   eco: string;
   name: string;
   pgn: string;
@@ -30,10 +32,18 @@ function searchText(text: string): string {
     .trim();
 }
 
+export function lineId(pgn: string): string {
+  return tokens(pgn).join('~');
+}
+
+export function lineUrl(pgn: string, side: Color): string {
+  return '#/openings/' + side + '/' + encodeURIComponent(lineId(pgn));
+}
+
 export function buildLibrary(map: EcoEpdMap): BookLine[] {
   return Object.values(map)
     .map(([eco, name, pgn]) => ({
-      eco,
+      id: lineId(pgn), eco,
       name,
       pgn,
       plies: tokens(pgn).length,
@@ -66,6 +76,25 @@ export function findLines(
   return starters.flatMap((name) => matches.find((line) => line.name === name) ?? []);
 }
 
+// Group the continuations actually present in the library for this move order.
+export function bookBranches(library: BookLine[], current: BookLine, ply: number, side: Color) {
+  const moves = tokens(current.pgn);
+  const prefix = moves.slice(0, ply).join('~') + (ply ? '~' : '');
+  const branches = new Map<string, { san: string; line: BookLine; count: number }>();
+  for (const line of library) {
+    if (line.plies <= ply || (side === 'black' && line.plies < 2) || !line.id.startsWith(prefix)) continue;
+    const san = line.id.slice(prefix.length).split('~', 1)[0];
+    if (san === moves[ply]) continue;
+    const match = branches.get(san);
+    if (!match) branches.set(san, { san, line, count: 1 });
+    else {
+      match.count++;
+      if (line.plies < match.line.plies) match.line = line;
+    }
+  }
+  return [...branches.values()].sort((a, b) => b.count - a.count || a.san.localeCompare(b.san));
+}
+
 // Both practice modes accept SAN or coordinates. A board gesture promotes to a queen.
 export function readPracticeMove(position: Chess, notation: string): NormalMove | undefined {
   let move = parseUci(notation) ?? parseSan(position, notation);
@@ -76,10 +105,33 @@ export function readPracticeMove(position: Chess, notation: string): NormalMove 
   return position.isLegal(move) ? move : undefined;
 }
 
+export function describeMove(before: Chess, move: NormalMove, san: string, after: Chess): string {
+  const castle = castlingSide(before, move);
+  const to = castle ? kingCastlesTo(before.turn, castle) : move.to;
+  const piece = after.board.get(to)!;
+  const attacked = attacks(piece, to, after.board.occupied);
+  const opponent = [...attacked.intersect(after.board[after.turn])]
+    .filter(square => after.board.getRole(square) !== 'pawn')
+    .map(square => 'the ' + after.board.getRole(square) + ' on ' + makeSquare(square));
+  const center = [...attacked].map(makeSquare).filter(square => ['e4', 'd4', 'e5', 'd5'].includes(square));
+  const captured = before.board.get(move.to);
+  const from = makeSquare(move.from);
+  const destination = makeSquare(to);
+  let note: string;
+  if (after.isCheckmate()) note = san + ' is checkmate.';
+  else if (castle) note = 'Castling brings the king to ' + destination + ' and moves the rook toward the center.';
+  else if (san.includes('x')) note = 'The ' + before.board.getRole(move.from) + ' from ' + from + ' captures the ' + (captured?.role ?? 'pawn') + ' on ' + destination + '.';
+  else if (opponent.length) note = 'From ' + destination + ', the ' + piece.role + ' attacks ' + opponent.join(' and ') + '.';
+  else if (center.length) note = 'From ' + destination + ', the ' + piece.role + ' controls ' + center.join(' and ') + '.';
+  else note = 'Follow the ' + piece.role + ' from ' + from + ' to ' + destination + '. Look for the lines it opens or closes.';
+  return note;
+}
+
 interface Step {
   san: string;
   uci: string;
   squares: [SquareName, SquareName];
+  note: string;
 }
 
 export class LinePractice {
@@ -104,16 +156,21 @@ export class LinePractice {
       if (!move || !('from' in move)) throw new Error('Invalid opening line');
       const castle = castlingSide(before, move);
       const to = castle ? kingCastlesTo(before.turn, castle) : move.to;
+      const after = before.clone();
+      after.play(move);
+      const note = describeMove(before, move, san, after);
       this.steps.push({
-        san,
+        san, note,
         uci: makeUci(normalizeMove(before, move)),
         squares: [makeSquare(move.from), makeSquare(to)],
       });
-      const after = before.clone();
-      after.play(move);
       this.positions.push(after);
     }
     if (!this.totalTurns) throw new Error('This side has no moves in the line');
+  }
+
+  seek(ply: number): void {
+    this.cursor = Number.isInteger(ply) ? Math.max(0, Math.min(ply, this.steps.length)) : 0;
   }
 
   get position(): Chess {

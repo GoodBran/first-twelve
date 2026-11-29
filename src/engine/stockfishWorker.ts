@@ -176,7 +176,8 @@ export class StockfishWorkerClient {
     }
 
     // Standard UCI expects a 6-field FEN; append "0 1" to the 4-field EPD
-    this.worker.postMessage(`position fen ${epd} 0 1`);
+    const fen = epd.split(' ').length === 4 ? epd + ' 0 1' : epd;
+    this.worker.postMessage(`position fen ${fen}`);
     this.worker.postMessage(`go depth ${depth}`);
 
     return promise;

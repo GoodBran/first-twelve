@@ -1,10 +1,13 @@
 import './styles/app.css';
+import './styles/openingStudy.css';
+import './styles/workspace.css';
 import { Application } from '@hotwired/stimulus';
 
 // Rails Blocks Pro & Free Stimulus controllers
 import ClipboardController from './controllers/rb/clipboard_controller.js';
 import SoundController from './controllers/rb/sound_controller.js';
-import PreviewController from './controllers/preview_controller.ts';
+import PlayOnController from './controllers/play_on_controller.ts';
+import GamePracticeController from './controllers/game_practice_controller.ts';
 import TabsController from './controllers/rb/tabs_controller.js';
 import ToastController from './controllers/rb/toast_controller.js';
 import TooltipController from './controllers/rb/tooltip_controller.js';
@@ -24,7 +27,8 @@ const app = Application.start();
 
 // Register Rails Blocks UI controllers
 app.register('sound', SoundController);
-app.register('preview', PreviewController);
+app.register('play-on', PlayOnController);
+app.register('game-practice', GamePracticeController);
 app.register('tabs', TabsController);
 app.register('tree-view', TreeViewController);
 app.register('clipboard', ClipboardController);

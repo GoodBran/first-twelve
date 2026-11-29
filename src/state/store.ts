@@ -1,6 +1,7 @@
 import { playSound } from '../ui/sound.ts';
 import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
+import { practiceEpds, recentPracticeGames } from '../core/gamePractice.ts';
 import {
   buildVariationReports,
   extractUniqueOpeningEpds,
@@ -48,6 +49,7 @@ class AppStore extends EventTarget {
   filters = defaultFilters();
 
   depthPreset: DepthPreset = 'fast';
+  analysisDepth = DEPTH_PRESET_MAP.fast;
   workerCount = getRecommendedWorkerCount();
   analysisStatus: AnalysisStatus = 'idle';
   progress: PoolProgress = {
@@ -235,7 +237,8 @@ class AppStore extends EventTarget {
 
   async startAnalysis(): Promise<void> {
     const targetGames = this.getFilteredPlayerGames();
-    if (targetGames.length === 0) {
+    const practiceGames = recentPracticeGames(this.games, this.playerName);
+    if (!practiceGames.length) {
       this.notify({
         type: 'warning',
         title: 'No games to analyze',
@@ -245,7 +248,9 @@ class AppStore extends EventTarget {
     }
 
     const depth = DEPTH_PRESET_MAP[this.depthPreset];
-    const { epds } = extractUniqueOpeningEpds(targetGames, 24);
+    this.analysisDepth = depth;
+    const openings = extractUniqueOpeningEpds(targetGames, 24);
+    const epds = [...new Set([...practiceGames.flatMap(game => practiceEpds(game, this.playerName)), ...openings.epds])];
 
     enginePool.setWorkerCount(this.workerCount);
     this.analysisStatus = 'running';

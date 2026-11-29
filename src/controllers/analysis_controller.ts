@@ -107,7 +107,7 @@ export default class AnalysisController extends Controller {
     const hasGames = store.games.length > 0;
     this.barTarget.hidden = !hasGames;
 
-    const labels = { idle: 'Ready to analyze', running: 'Analyzing openings', paused: 'Analysis paused', done: 'Analysis complete' };
+    const labels = { idle: 'Ready to analyze', running: 'Analyzing games', paused: 'Analysis paused', done: 'Analysis complete' };
     for (const label of this.statusLabelTargets) label.textContent = labels[store.analysisStatus];
 
     if (!hasGames) {

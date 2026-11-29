@@ -88,7 +88,16 @@ const SAMPLE_PGN = `[Event "Live Chess"]
 [ECO "C01"]
 [TimeControl "600"]
 
-1. e4 e6 2. d4 d5 3. exd5 exd5 4. Bd3 Nf6 5. Nf3 Bd6 6. O-O O-O 7. c3 Bg4 8. Bg5 Nbd7 9. Nbd2 c6 10. Qc2 Qc7 11. Rfe1 Rfe8 12. h3 Bh5 0-1`;
+1. e4 e6 2. d4 d5 3. exd5 exd5 4. Bd3 Nf6 5. Nf3 Bd6 6. O-O O-O 7. c3 Bg4 8. Bg5 Nbd7 9. Nbd2 c6 10. Qc2 Qc7 11. Rfe1 Rfe8 12. h3 Bh5 0-1
+
+[Event "Practice sample"]
+[White "OpponentI"]
+[Black "DemoPlayer"]
+[Date "2026.10.27"]
+[Result "1-0"]
+[TimeControl "600"]
+
+1. e4 e6 2. d4 d5 3. exd5 exd5 4. Bd3 Nf6 5. Nf3 Bd6 6. O-O O-O 7. c3 Bg4 8. Bg5 Nbd7 9. Nbd2 c6 10. Qc2 Qc7 11. Rfe1 Rfe8 12. h3 Bh5 13. b4 Bf4 14. Bxf4 Qxf4 15. g3 Ne4 16. gxf4 1-0`;
 
 export default class ImportController extends Controller {
   static targets = [
@@ -360,7 +369,7 @@ export default class ImportController extends Controller {
       }
       if (this.importDialogTarget.open) this.importDialogTarget.close();
       status.textContent = '';
-      document.querySelector<HTMLElement>('#review-title')?.focus();
+      document.querySelector<HTMLElement>('#practice-heading')?.focus();
       store.notify({ type: 'success', title: added + (added === 1 ? ' game loaded' : ' games loaded') });
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Could not import these games.';

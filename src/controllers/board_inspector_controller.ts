@@ -1,5 +1,6 @@
 import { Controller } from '@hotwired/stimulus';
-import { Chessground } from '@lichess-org/chessground';
+import { playableBoard } from '../ui/playableBoard.ts';
+import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api as ChessgroundApi } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -22,7 +23,9 @@ import type {
   ParsedGame,
   VariationReport,
 } from '../core/types.ts';
-import { readPracticeMove } from '../core/openingPractice.ts';
+import { lineUrl, readPracticeMove } from '../core/openingPractice.ts';
+import { openPlayOn } from '../core/playOn.ts';
+import { positionAt } from '../core/gamePractice.ts';
 import { reviewLine, type ReviewFrame } from '../core/reviewLine.ts';
 import { compactLayout } from './compact_disclosure_controller.ts';
 import { playBoardMove } from '../ui/sound.ts';
@@ -58,7 +61,7 @@ export default class BoardInspectorController extends Controller {
     'drillTitle',
     'drillPrompt',
     'drillFeedback',
-    'drillProgress', 'content', 'first', 'previous', 'next', 'drillInput', 'drillSubmit', 'drillNext',
+    'drillProgress', 'content', 'first', 'previous', 'next', 'drillNext',
     'decision', 'review', 'comparison', 'compareSteps', 'compareNote',
     'playedBoard', 'bestBoard', 'playedCaption', 'bestCaption',
   ];
@@ -84,8 +87,6 @@ export default class BoardInspectorController extends Controller {
   declare readonly firstTarget: HTMLButtonElement;
   declare readonly previousTarget: HTMLButtonElement;
   declare readonly nextTarget: HTMLButtonElement;
-  declare readonly drillInputTarget: HTMLInputElement;
-  declare readonly drillSubmitTarget: HTMLButtonElement;
   declare readonly drillNextTarget: HTMLButtonElement;
   declare readonly decisionTarget: HTMLElement;
   declare readonly reviewTarget: HTMLElement;
@@ -159,8 +160,9 @@ export default class BoardInspectorController extends Controller {
     if (!board) {
       const mount = document.createElement('div');
       mount.className = 'board-mount';
+      if (!config.viewOnly && host === this.boardHostTarget) mount.setAttribute('aria-label', 'Game review board');
       host.replaceChildren(mount);
-      return Chessground(mount, {
+      return playableBoard(mount, {
         viewOnly: true,
         coordinates: true,
         animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
@@ -396,9 +398,7 @@ export default class BoardInspectorController extends Controller {
     this.drillProgressTarget.textContent = `Practice · ${this.drillIndex + 1} of ${this.drillQueue.length}`;
     this.drillNextTarget.textContent = this.drillIndex + 1 === this.drillQueue.length ? 'Finish' : 'Next position';
     this.drillPromptTarget.textContent = `Move ${item.moveNumber} · ${report.userColor === 'white' ? 'White' : 'Black'} to play. Find a better move than ${item.playedSan}.`;
-    this.drillInputTarget.value = '';
-    this.drillInputTarget.disabled = this.drillSubmitTarget.disabled = false;
-    render(html`Select a piece and its destination, or enter a move.`, this.drillFeedbackTarget);
+    render(html`Select a piece, then its destination. You can also drag it there.`, this.drillFeedbackTarget);
 
     const setup = parseFen(item.fenBefore);
     if (setup.isErr) return;
@@ -409,8 +409,8 @@ export default class BoardInspectorController extends Controller {
     const turnColor = pos.turn;
 
     if (!this.drillCg) {
-      this.drillCg = Chessground(this.drillBoardHostTarget, {
-        coordinates: true,
+      this.drillCg = playableBoard(this.drillBoardHostTarget, {
+        coordinates: true, premovable: { enabled: false },
         animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
       });
     }
@@ -432,12 +432,6 @@ export default class BoardInspectorController extends Controller {
     });
   }
 
-  submitDrillMove(event: Event): void {
-    event.preventDefault();
-    const item = this.drillQueue[this.drillIndex];
-    if (item) this.gradeMove(item, this.drillInputTarget.value.trim());
-  }
-
   private gradeMove(item: MistakeCluster, notation: string): void {
     if (this.drillSolved) return;
     const setup = parseFen(item.fenBefore);
@@ -447,8 +441,14 @@ export default class BoardInspectorController extends Controller {
     const pos = parsed.value;
     const move = readPracticeMove(pos, notation);
     if (!move) {
-      render(html`Enter a legal move in this position.`, this.drillFeedbackTarget);
-      this.drillInputTarget.focus();
+      render(html`Select a highlighted destination for your piece.`, this.drillFeedbackTarget);
+      this.drillBoardHostTarget.focus();
+      return;
+    }
+    if (move.promotion && notation.length === 4) {
+      this.drillCg?.set({ fen: item.fenBefore, turnColor: pos.turn, lastMove: undefined,
+        movable: { color: pos.turn, dests: chessgroundDests(pos) } });
+      render(promotionChoices(notation, choice => this.gradeMove(item, choice)), this.drillFeedbackTarget);
       return;
     }
     const uci = makeUci(normalizeMove(pos, move));
@@ -474,7 +474,6 @@ export default class BoardInspectorController extends Controller {
     this.drillSolved = true;
     this.drillCg?.set({ fen: makeFen(pos.toSetup()), movable: { color: undefined, dests: new Map() } });
     this.drillCg?.setAutoShapes([]);
-    this.drillInputTarget.disabled = this.drillSubmitTarget.disabled = true;
     playBoardMove(playedSan);
     render(correct
       ? html`<strong>${playedSan}</strong> is a good move. ${item.pvSan.slice(0, 4).join(' ')}`
@@ -627,8 +626,18 @@ export default class BoardInspectorController extends Controller {
 
     this.firstTarget.disabled = this.previousTarget.disabled = ply <= 1;
     this.nextTarget.disabled = ply >= game.moves.length;
+    this.boardHostTarget.setAttribute('role', 'group');
     this.boardHostTarget.setAttribute('aria-label', `Position before ${moveObj?.san ?? 'move one'}, ${moveObj?.color ?? 'white'} to play`);
+    const position = positionAt(displayFen);
+    const explore = (firstMove?: string) => {
+      if (firstMove) this.renderAll();
+      openPlayOn({ fen: displayFen, title: report.opening.fullName, returnLabel: 'Back to game review', firstMove });
+    };
     this.cg = this.updateBoard(this.boardHostTarget, this.cg, {
+      viewOnly: false, turnColor: position.turn, check: position.isCheck(),
+      premovable: { enabled: false },
+      movable: { free: false, color: position.turn, dests: chessgroundDests(position),
+        events: { after: (from, to) => explore(from + to) } },
       fen: displayFen,
       orientation,
       lastMove: prevMove
@@ -672,6 +681,7 @@ export default class BoardInspectorController extends Controller {
         : line.explanation || (moveEval && severity !== 'good'
           ? `Estimated win chance fell from ${Math.round(moveEval.winPctBefore)}% to ${Math.round(moveEval.winPctAfter)}%.`
           : !best ? 'The engine choice appears when this position is evaluated.' : '')}</p>
+      <button class="btn primary small" @click=${() => explore()}>Play from here</button>
     `, this.decisionTarget);
     const multiPv = deepEval?.multiPv ?? [];
     const userSign = report.userColor === 'white' ? 1 : -1;
@@ -702,6 +712,9 @@ export default class BoardInspectorController extends Controller {
           </div>
 
           <p class="move-caption">${report.opening.canonicalPgn}</p>
+          ${game.moves.slice(0, 32).some(move => store.ecoMap?.[move.epdAfter]?.[2] === report.opening.canonicalPgn)
+            && (report.userColor === 'white' || report.opening.canonicalPgn.trim().split(/\s+/).length > 2)
+            ? html`<a class="text-button" href=${lineUrl(report.opening.canonicalPgn, report.userColor)}>Study this opening line</a>` : ''}
           ${
             multiPv.length > 0
               ? html`
