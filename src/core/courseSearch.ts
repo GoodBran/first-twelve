@@ -1,31 +1,17 @@
-import type { OpeningChapter, OpeningCourse } from './openingCourses.ts';
-import { lineId, normalizeOpeningSearch, type BookLine } from './openingPractice.ts';
+import type { AttackingCourse } from './attackingCourses.ts';
+import { lineId, normalizeOpeningSearch } from './openingPractice.ts';
 
-export function indexCourses(courses: OpeningCourse[], library: Map<string, BookLine>) {
+export function indexCourses(courses: AttackingCourse[]) {
   return courses.map(course => {
     const name = normalizeOpeningSearch(course.name);
-    const lessons = course.chapters.map(chapter => {
-      const id = lineId(chapter.pgn);
-      const line = library.get(id);
-      return { chapter, firstMove: id.split('~', 1)[0],
-        text: [name, normalizeOpeningSearch(chapter.title), line?.searchText].join(' ') };
-    });
-    return { course, name, lessons };
+    const text = normalizeOpeningSearch([course.name, course.eco, course.variation, course.chapter.title].join(' '));
+    return { course, name, text, firstMove: lineId(course.chapter.pgn).split('~', 1)[0] };
   });
 }
 
 export function findCourses(index: ReturnType<typeof indexCourses>, query: string, firstMove: string) {
   const words = normalizeOpeningSearch(query).split(' ').filter(Boolean);
-  const courseMatches: { course: OpeningCourse; lesson?: OpeningChapter }[] = [];
-  const lessonMatches: typeof courseMatches = [];
-  for (const { course, name, lessons } of index) {
-    const matches = lessons.filter(lesson => (!firstMove || lesson.firstMove === firstMove) &&
-      words.every(word => lesson.text.includes(word)));
-    if (!matches.length) continue;
-    const nameMatches = words.every(word => name.includes(word));
-    const wholeCourse = nameMatches && matches.length === lessons.length;
-    const results = nameMatches ? courseMatches : lessonMatches;
-    results.push({ course, lesson: wholeCourse ? undefined : matches[0].chapter });
-  }
-  return [...courseMatches, ...lessonMatches];
+  const matches = index.filter(entry => (!firstMove || firstMove === entry.firstMove) &&
+    words.every(word => entry.text.includes(word)));
+  return matches.sort((a, b) => Number(words.every(w => b.name.includes(w))) - Number(words.every(w => a.name.includes(w))));
 }

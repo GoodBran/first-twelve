@@ -6,13 +6,13 @@ import { html, nothing, render } from 'lit-html';
 import { createRef, ref } from 'lit-html/directives/ref.js';
 import { featuredGame, featuredQuestions, finishPly, sacrificePly } from '../core/featuredStudy.ts';
 import { positionAt } from '../core/gamePractice.ts';
-import { lineUrl, readPracticeMove } from '../core/openingPractice.ts';
+import { readPracticeMove } from '../core/openingPractice.ts';
 import { store } from '../state/store.ts';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { playBoardMove } from '../ui/sound.ts';
 
-const openingLesson = lineUrl('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O', 'white') + '/at/6';
+const openingLesson = '#/openings/black/courses/ruy-lopez/play';
 const homeTitle = 'First Twelve · Practice from your games';
 
 export default class extends Controller<HTMLElement> {
@@ -81,7 +81,7 @@ export default class extends Controller<HTMLElement> {
     const lessons = [
       { notation: '5…Bxd1', kind: 'Featured position', title: 'The queen sacrifice', url: '#/training/queen-sacrifice' },
       { notation: '6…Ke7', kind: 'Tactical finish', title: 'Mate in one', url: '#/training/mate-in-one' },
-      { notation: '3…a6', kind: 'Opening lesson', title: 'Ruy López', url: openingLesson },
+      { notation: '8…d5', kind: 'Opening course', title: 'Ruy López · Marshall Attack', url: openingLesson },
     ];
     render(html`<div class="training-index">
       <h1 tabindex="-1">Training index</h1>

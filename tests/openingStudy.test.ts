@@ -1,42 +1,139 @@
+import { makeFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { chessgroundDests } from 'chessops/compat';
+import { attackingCourses, attackingLines } from '../src/core/attackingCourses.ts';
+import { prepareOpponentReply } from '../src/core/opponentReplies.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { modelGameLines, openingCourses } from '../src/core/openingCourses.ts';
-import { bookBranches, buildLibrary, LinePractice, lineId } from '../src/core/openingPractice.ts';
+import { modelGameLines, referenceCourses } from '../src/core/openingCourses.ts';
+import { bookBranches, buildLibrary, LinePractice, lineId, readPracticeMove } from '../src/core/openingPractice.ts';
 import { finishDrill, newProgress } from '../src/core/openingProgress.ts';
 import { findCourses, indexCourses } from '../src/core/courseSearch.ts';
 
-const library = buildLibrary(JSON.parse(readFileSync(new URL('../public/eco-epd.json', import.meta.url), 'utf8')), modelGameLines);
+const library = buildLibrary(JSON.parse(readFileSync(new URL('../public/eco-epd.json', import.meta.url), 'utf8')), modelGameLines, attackingLines);
 
 describe('opening courses and continuations', () => {
-  it('offers at least fifty distinct courses with substantive lessons for both sides', () => {
-    expect(openingCourses.length).toBeGreaterThanOrEqual(50);
-    expect(new Set(openingCourses.map(course => course.name)).size).toBe(openingCourses.length);
-    for (const course of openingCourses) {
+  it('preserves the annotated reference lessons for existing bookmarks and saved lines', () => {
+    expect(referenceCourses.length).toBeGreaterThanOrEqual(50);
+    expect(new Set(referenceCourses.map(course => course.name)).size).toBe(referenceCourses.length);
+    for (const course of referenceCourses) {
       expect(course.chapters.length).toBeGreaterThanOrEqual(5);
       expect(course.chapters.every(chapter => chapter.moments.length >= 2)).toBe(true);
     }
   });
 
   it('finds course names first and links variation and ECO matches to the right lesson', () => {
-    const catalog = indexCourses(openingCourses, new Map(library.map(line => [line.id, line])));
-    expect(findCourses(catalog, '', '')).toHaveLength(openingCourses.length);
+    const catalog = indexCourses(attackingCourses);
+    expect(findCourses(catalog, '', '')).toHaveLength(referenceCourses.length);
     expect(findCourses(catalog, 'grunfeld', '')[0].course.name).toBe('Grünfeld Defense');
     const soltis = findCourses(catalog, 'Soltis', 'e4')[0];
     expect(soltis.course.name).toBe('Dragon Sicilian');
-    const chapter = soltis.lesson!;
+    const chapter = soltis.course.chapter;
     const line = library.find(item => item.pgn === chapter.pgn)!;
-    expect(line.name).toContain('Soltis');
+    expect(chapter.title).toContain('Soltis');
     expect(findCourses(catalog, line.eco, 'e4').some(match => match.course === soltis.course)).toBe(true);
     expect(findCourses(catalog, 'Soltis', 'd4')).toEqual([]);
   });
+  it('starts every attacking course at a critical position and trains both sides from there', () => {
+    expect(attackingCourses.map(c => c.name).sort()).toEqual(referenceCourses.map(c => c.name).sort());
+    expect(new Set(attackingCourses.map(c => c.chapter.pgn)).size).toBe(attackingCourses.length);
+    for (const { chapter } of attackingCourses) {
+      const line = library.find(l => l.pgn === chapter.pgn)!;
+      expect(chapter.startPly).toBeGreaterThanOrEqual(6);
+      expect(line.plies - chapter.startPly).toBeGreaterThanOrEqual(6);
+      expect(chapter.moments.length).toBeGreaterThanOrEqual(3);
+      let last = chapter.startPly;
+      for (const { ply, note } of chapter.moments) {
+        expect(ply > last && ply <= line.plies && !!note.trim()).toBe(true);
+        last = ply;
+      }
+      for (const side of ['white', 'black'] as const) {
+        const p = new LinePractice(line, side, chapter.startPly);
+        p.seek(0);
+        expect(p.ply).toBe(chapter.startPly);
+        expect(p.playedTurns).toBe(0);
+        while (p.next) {
+          if (p.yourTurn) expect(p.attempt(p.next.san)).toBe('correct');
+          else p.playReply();
+        }
+        expect(p.playedTurns).toBe(p.totalTurns);
+        expect(p.totalTurns).toBeGreaterThanOrEqual(3);
+        p.restart();
+        expect(p.ply).toBe(chapter.startPly);
+      }
+    }
+  });
+
+  it('keeps one answer per position, including transpositions and deviations by either color', () => {
+    const answers = new Map<string, string>();
+    function record(epd: string, move: string) {
+      if (answers.has(epd)) expect(move).toBe(answers.get(epd));
+      answers.set(epd, move);
+    }
+    for (const course of attackingCourses) {
+      const { pgn, startPly, replies } = course.chapter;
+      const line = library.find(l => l.pgn === pgn)!;
+      for (const side of ['white', 'black'] as const) {
+        const p = new LinePractice(line, side, startPly);
+        for (let i = startPly; i < p.steps.length; i++) {
+          const before = p.positionAt(i);
+          if (before.turn === side) record(makeFen(before.toSetup(), { epd: true }), p.steps[i].san);
+        }
+        const alternatives = replies.filter(r => p.positionAt(r.ply).turn !== side);
+        expect(alternatives.length).toBeGreaterThanOrEqual(2);
+        for (const r of alternatives) {
+          expect(r.ply).toBeGreaterThanOrEqual(startPly);
+          const [deviation, answer, ...continuation] = r.moves.split(' ');
+          expect(deviation).not.toBe(p.steps[r.ply].san);
+          const source = prepareOpponentReply(p, course, r.ply, deviation)!;
+          const after = p.positionAt(r.ply).clone();
+          after.play(readPracticeMove(after, deviation)!);
+          expect(source.fen).toBe(makeFen(after.toSetup()));
+          const epd = makeFen(after.toSetup(), { epd: true });
+          expect(source.repertoireAnswers?.[epd]?.san).toBe(answer);
+          for (const san of [answer, ...continuation]) {
+            const move = readPracticeMove(after, san)!;
+            expect(makeSan(after, move)).toBe(san);
+            if (after.turn === side) record(makeFen(after.toSetup(), { epd: true }), san);
+            after.play(move);
+          }
+        }
+      }
+    }
+  });
+
+  it('opens every legal opponent move at a decision, including moves outside the prepared repertoire', () => {
+    const course = attackingCourses.find(c => c.name === 'French Defense')!;
+    const line = library.find(l => l.pgn === course.chapter.pgn)!;
+    for (const side of ['white', 'black'] as const) {
+      const p = new LinePractice(line, side, course.chapter.startPly);
+      const point = course.chapter.replies.find(r => p.positionAt(r.ply).turn !== side)!.ply;
+      const position = p.positionAt(point);
+      const responses = new Set<boolean>();
+      for (const [from, destinations] of chessgroundDests(position)) {
+        for (const to of destinations) {
+          const source = prepareOpponentReply(p, course, point, from + to)!;
+          const next = position.clone();
+          next.play(readPracticeMove(next, from + to)!);
+          expect(source.fen).toBe(makeFen(next.toSetup()));
+          expect(next.turn).toBe(side);
+          responses.add(!!source.repertoireAnswers?.[makeFen(next.toSetup(), { epd: true })]);
+        }
+      }
+      expect(responses).toEqual(new Set([true, false]));
+      expect(prepareOpponentReply(p, course, point, 'a1a1')).toBeUndefined();
+      expect(p.ply).toBe(p.startPly);
+    }
+  });
+
   it('resolves every chapter to a unique, playable catalog line for both colors', () => {
     expect(new Set(library.map(line => line.id)).size).toBe(library.length);
     const chapterIds = new Set<string>();
-    for (const course of openingCourses) {
+    for (const course of referenceCourses) {
       for (const { pgn, moments, check, modelGame } of course.chapters) {
         const line = library.find(item => item.id === lineId(pgn))!;
         expect(line?.pgn).toBe(pgn);
-        expect(!!line.modelGame).toBe(!!modelGame);
+        expect(line.source === 'model').toBe(!!modelGame);
         expect(chapterIds.has(line.id)).toBe(false);
         chapterIds.add(line.id);
         expect(check.question.trim()).not.toBe('');
@@ -58,13 +155,13 @@ describe('opening courses and continuations', () => {
   });
 
   it('keeps model games playable without offering their moves as book continuations', () => {
-    const game = library.find(line => line.modelGame)!;
-    const opening = library.find(line => !line.modelGame && game.id.startsWith(line.id + '~'))!;
+    const game = library.find(line => line.source === 'model')!;
+    const opening = library.find(line => line.source === 'book' && game.id.startsWith(line.id + '~'))!;
     expect(bookBranches([opening, game], opening, opening.plies, 'white')).toEqual([]);
   });
 
   it('offers legal, distinct alternatives at the selected position and restores the branch point', () => {
-    const line = library.find(item => item.pgn === openingCourses[0].chapters[0].pgn)!;
+    const line = library.find(item => item.pgn === referenceCourses[0].chapters[0].pgn)!;
     const options = bookBranches(library, line, 5, 'black');
     expect(options.some(branch => branch.san === 'Nf6')).toBe(true);
     expect(options.some(branch => branch.san === 'Bc5')).toBe(false);

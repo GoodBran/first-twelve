@@ -25,10 +25,10 @@ export interface OpeningCourse {
   chapters: OpeningChapter[];
 }
 
-export const openingCourses: OpeningCourse[] = [
+export const referenceCourses: OpeningCourse[] = [
   ...classics, ...kingPawnDefenses, ...queenPawnCourses, ...openFlankCourses,
   ...openGames, ...queenPawnDefenses, ...hypermodernCourses, ...queensideOpenings, ...sicilianVariations,
 ];
 
-export const modelGameLines = openingCourses.flatMap(course => course.chapters.flatMap(({ modelGame, pgn }): EcoEntryTuple[] =>
+export const modelGameLines = referenceCourses.flatMap(course => course.chapters.flatMap(({ modelGame, pgn }): EcoEntryTuple[] =>
   modelGame ? [[modelGame.eco, course.name + ' · ' + modelGame.name, pgn]] : []));

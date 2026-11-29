@@ -4,6 +4,7 @@ import { playableBoard } from '../ui/playableBoard.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import { chessgroundDests } from 'chessops/compat';
+import { makeFen } from 'chessops/fen';
 import { html, nothing, render } from 'lit-html';
 import { createRef, ref } from 'lit-html/directives/ref.js';
 import { AnalysisLine, type PlayOnSource } from '../core/playOn.ts';
@@ -29,6 +30,7 @@ export default class extends Controller<HTMLElement> {
   private failed = false;
   private replyTimer?: number;
   private hinted = false;
+  private engineAnswers = new Map<string, string>();
   private engineReplies = true;
   private decision?: { fen: string; move: string };
   private coaching = '';
@@ -61,7 +63,7 @@ export default class extends Controller<HTMLElement> {
     this.returnFocus = document.activeElement as HTMLElement;
     this.source = source;
     this.line = new AnalysisLine(source.fen);
-    this.engineReplies = true;
+    this.engineReplies = !source.repertoireAnswers;
     this.element.hidden = false;
     document.body.classList.add('playing-on');
     this.clearDecision();
@@ -166,7 +168,7 @@ export default class extends Controller<HTMLElement> {
     const fen = this.line.frame.fen;
     if (!this.line.play(notation)) { this.feedback = 'Select a highlighted destination for your piece.'; this.draw(); return; }
     this.clearDecision();
-    this.decision = { fen, move: notation.trim() };
+    if (!this.source?.repertoireAnswers) this.decision = { fen, move: notation.trim() };
     playBoardMove(this.line.frame.san);
     this.changed();
   }
@@ -174,17 +176,23 @@ export default class extends Controller<HTMLElement> {
     const line = this.line!, source = this.source!, pos = line.position;
     const end = line.result, bot = this.engineTurn, playable = !end && !bot;
     const side = pos.turn === 'white' ? 'White' : 'Black';
-    const best = this.evaluation?.bestMoveUci;
-    const continuation = best && this.hinted ? replay(line.frame.fen,
-      this.evaluation!.pvUci[0] === best ? this.evaluation!.pvUci.slice(0, 4) : [best]).slice(1) : [];
+    const responseTurn = !!source.repertoireAnswers && pos.turn === positionAt(source.fen).turn && !end;
+    const epd = makeFen(pos.toSetup(), { epd: true });
+    const authored = responseTurn ? source.repertoireAnswers?.[epd] : undefined;
+    if (responseTurn && !authored && this.evaluation?.bestMoveUci && !this.engineAnswers.has(epd)) {
+      this.engineAnswers.set(epd, this.evaluation.bestMoveUci);
+    }
+    const best = authored?.san ?? (responseTurn ? this.engineAnswers.get(epd) : this.evaluation?.bestMoveUci);
+    const continuation = best && (responseTurn || this.hinted) ? replay(line.frame.fen,
+      !responseTurn && this.evaluation?.pvUci[0] === best ? this.evaluation.pvUci.slice(0, 4) : [best]).slice(1) : [];
     const tip = continuation[0];
     const last = line.frames.length - 1;
     const lastReply = last > 0 && this.engineReplies && pos.turn === positionAt(source.fen).turn;
     render(html`<header class="analysis-heading"><div><button class="text-button return-analysis" @click=${() => history.back()}>← ${source.returnLabel}</button>
-      <h1 tabindex="-1">Play from here</h1><p>${source.title}</p></div>
-      <label class="analysis-mode">Opponent<select .value=${this.engineReplies ? 'engine' : 'self'} @change=${(e: Event) => {
+      <h1 tabindex="-1">${source.repertoireAnswers ? 'Study the reply' : 'Play from here'}</h1><p>${source.title}</p></div>
+      <label class="analysis-mode">Opponent<select @change=${(e: Event) => {
         this.engineReplies = (e.target as HTMLSelectElement).value === 'engine'; this.clearDecision(); this.changed();
-      }}><option value="engine">Stockfish</option><option value="self">Play both sides</option></select></label></header>
+      }}><option value="engine" .selected=${this.engineReplies}>Stockfish</option><option value="self" .selected=${!this.engineReplies}>${source.repertoireAnswers ? 'Choose opponent replies' : 'Play both sides'}</option></select></label></header>
       <div class="analysis-layout"><div class="analysis-board-column"><div class="analysis-board">
         <div class="board-mount" ${ref(this.mount)} aria-label="Playable analysis board" @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
         ${boardQuality(line.frame.grade, line.frame.squares?.[1], positionAt(source.fen).turn)}</div>
@@ -198,17 +206,19 @@ export default class extends Controller<HTMLElement> {
           ${this.coaching ? html`<p class="move-assessment" role="status">
             ${lastReply ? qualityBadge(line.frames.at(-2)?.grade, true) : nothing} ${this.coaching}</p>` : nothing}
           ${this.promotion ? html`<div class="coach-hint"><h3>Promote your pawn</h3>${promotionChoices(this.promotion, move => this.attempt(move))}</div>` : nothing}
-          ${tip ? html`<div class="coach-hint" role="status"><h3>Try ${tip.san}</h3><p>${describeMove(pos, readPracticeMove(pos, best!)!, tip.san, positionAt(tip.fen))}</p>
-            <small>Stockfish line</small><p class="coach-line">${continuation.map(f=>f.notation).join('  ')}</p></div>` : nothing}
+          ${source.repertoireAnswers && !responseTurn && playable ? html`<p>Choose the opponent’s next move on the board.</p>` : nothing}
+          ${tip ? html`<div class="coach-hint" role="status"><h3>${responseTurn ? 'Play' : 'Try'} ${tip.san}</h3><p>${authored?.note || describeMove(pos, readPracticeMove(pos, best!)!, tip.san, positionAt(tip.fen))}</p>
+            <small>${authored ? 'Course recommendation' : 'Stockfish line'}</small>${responseTurn ? nothing : html`<p class="coach-line">${continuation.map(f=>f.notation).join('  ')}</p>`}</div>`
+            : responseTurn && this.busy ? html`<p role="status">Finding a response with Stockfish…</p>` : nothing}
           ${this.failed ? html`<p role="alert">Stockfish couldn’t evaluate this position.</p><button class="btn" @click=${() => void this.analyze()}>Retry engine</button>` : nothing}
           ${last ? html`<details class="analysis-history"><summary>Your variation · ${last} ${last === 1 ? 'half-move' : 'half-moves'}</summary>
             <p class="grade-score">${line.frames.slice(1).map(f => html`<span class="quality-move">${f.notation} ${qualityBadge(f.grade)}</span>`)}</p></details>` : nothing}</div>
-          ${playable ? html`<div class="coach-actions"><button class="btn primary" ?disabled=${this.failed} aria-pressed=${this.hinted} @click=${() => { this.hinted = !this.hinted; this.draw(); }}>
+          ${playable && !source.repertoireAnswers ? html`<div class="coach-actions"><button class="btn primary" ?disabled=${this.failed} aria-pressed=${this.hinted} @click=${() => { this.hinted = !this.hinted; this.draw(); }}>
             ${this.hinted ? this.busy ? 'Finding a hint…' : 'Hide hint' : 'Coach hint'}</button></div>` : nothing}
           ${this.feedback ? html`<p role="alert">${this.feedback}</p>` : nothing}
 
         </aside></div>`, this.element);
-    const config = { fen: line.frame.fen, orientation: positionAt(source.fen).turn, turnColor: pos.turn, check: pos.isCheck(), lastMove: line.frame.squares,
+    const config = { fen: line.frame.fen, orientation: positionAt(source.fen).turn, turnColor: pos.turn, check: pos.isCheck(), lastMove: line.frame.squares ?? source.lastMove,
       drawable: { enabled: true, autoShapes: tip?.squares ? [{ orig: tip.squares[0], dest: tip.squares[1], brush: 'green' }] : [] },
       movable: { free: false, color: playable ? pos.turn : undefined, dests: playable ? chessgroundDests(pos) : new Map(),
         events: { after: (from: string, to: string) => this.boardMove(from + to) } } };

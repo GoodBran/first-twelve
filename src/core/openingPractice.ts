@@ -12,7 +12,7 @@ export interface BookLine {
   pgn: string;
   plies: number;
   searchText: string;
-  modelGame?: boolean;
+  source: 'book' | 'model' | 'course';
 }
 
 function tokens(pgn: string): string[] {
@@ -41,14 +41,19 @@ export function lineUrl(pgn: string, side: Color): string {
   return '#/openings/' + side + '/' + encodeURIComponent(lineId(pgn));
 }
 
-function bookLine([eco, name, pgn]: EcoEntryTuple): BookLine {
-  return { id: lineId(pgn), eco, name, pgn, plies: tokens(pgn).length, searchText: normalizeOpeningSearch(eco + ' ' + name) };
+function bookLine([eco, name, pgn]: EcoEntryTuple, source: BookLine['source']): BookLine {
+  return { id: lineId(pgn), eco, name, pgn, source, plies: tokens(pgn).length, searchText: normalizeOpeningSearch(eco + ' ' + name) };
 }
 
-export function buildLibrary(map: EcoEpdMap, modelGames: EcoEntryTuple[] = []): BookLine[] {
-  return Object.values(map).map(bookLine)
-    .concat(modelGames.map(entry => ({ ...bookLine(entry), modelGame: true })))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.plies - b.plies || a.pgn.localeCompare(b.pgn));
+export function buildLibrary(map: EcoEpdMap, modelGames: EcoEntryTuple[] = [], courses: EcoEntryTuple[] = []): BookLine[] {
+  const lines = new Map<string, BookLine>();
+  for (const [entries, source] of [[Object.values(map), 'book'], [modelGames, 'model'], [courses, 'course']] as const) {
+    for (const entry of entries) {
+      const line = bookLine(entry, source);
+      if (!lines.has(line.id)) lines.set(line.id, line);
+    }
+  }
+  return [...lines.values()].sort((a, b) => a.name.localeCompare(b.name) || a.plies - b.plies || a.pgn.localeCompare(b.pgn));
 }
 
 const starters = [
@@ -81,7 +86,7 @@ export function bookBranches(library: BookLine[], current: BookLine, ply: number
   const prefix = moves.slice(0, ply).join('~') + (ply ? '~' : '');
   const branches = new Map<string, { san: string; line: BookLine; count: number }>();
   for (const line of library) {
-    if (line.modelGame || line.plies <= ply || (side === 'black' && line.plies < 2) || !line.id.startsWith(prefix)) continue;
+    if (line.source !== 'book' || line.plies <= ply || (side === 'black' && line.plies < 2) || !line.id.startsWith(prefix)) continue;
     const san = line.id.slice(prefix.length).split('~', 1)[0];
     if (san === moves[ply]) continue;
     const match = branches.get(san);
@@ -142,12 +147,13 @@ export class LinePractice {
     return this.cursor;
   }
   restart(): void {
-    this.cursor = 0;
+    this.cursor = this.startPly;
   }
 
   constructor(
     readonly line: BookLine,
     readonly side: Color,
+    readonly startPly = 0,
   ) {
     for (const san of tokens(line.pgn)) {
       const before = this.positions[this.positions.length - 1];
@@ -166,10 +172,15 @@ export class LinePractice {
       this.positions.push(after);
     }
     if (!this.totalTurns) throw new Error('This side has no moves in the line');
+    this.restart();
   }
 
   seek(ply: number): void {
-    this.cursor = Number.isInteger(ply) ? Math.max(0, Math.min(ply, this.steps.length)) : 0;
+    this.cursor = Number.isInteger(ply) ? Math.max(this.startPly, Math.min(ply, this.steps.length)) : this.startPly;
+  }
+
+  positionAt(ply: number): Chess {
+    return this.positions[ply];
   }
 
   get position(): Chess {
@@ -179,10 +190,10 @@ export class LinePractice {
     return this.steps[this.ply];
   }
   get totalTurns(): number {
-    return this.countTurns(this.steps.length);
+    return this.countTurns(this.steps.length) - this.countTurns(this.startPly);
   }
   get playedTurns(): number {
-    return this.countTurns(this.ply);
+    return this.countTurns(this.ply) - this.countTurns(this.startPly);
   }
   get yourTurn(): boolean {
     return !!this.next && this.position.turn === this.side;

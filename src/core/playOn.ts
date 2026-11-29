@@ -1,6 +1,7 @@
 import { equalsIgnoreMoves } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
+import type { SquareName } from 'chessops/types';
 import { positionAt, replay } from './gamePractice.ts';
 import { describeMove, readPracticeMove } from './openingPractice.ts';
 import type { PositionEval } from './types.ts';
@@ -11,6 +12,8 @@ export interface PlayOnSource {
   title: string;
   returnLabel: string;
   firstMove?: string;
+  lastMove?: [SquareName, SquareName];
+  repertoireAnswers?: Record<string, { san: string; note: string }>;
 }
 
 export function openPlayOn(source: PlayOnSource) {

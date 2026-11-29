@@ -152,3 +152,10 @@
 .school-branches a { display: block; padding: 9px 4px; font-size: .92rem; }
 .school-branches a:hover { background: var(--wash); }
 .school-branches b { font-family: var(--mono); padding-right: 5px; }
+.critical-positions a { grid-template-columns: minmax(7ch, auto) minmax(0, 1fr); align-items: baseline; }
+.critical-positions strong { font-family: var(--mono); }
+.reply-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.reply-choices .btn { flex-direction: column; align-items: start; gap: 2px; }
+.reply-choices strong { font-family: var(--mono); }
+.reply-choices small { color: var(--muted); font-weight: 400; }
+.reply-study > .text-button, .study-reading > .text-button { justify-self: start; }
