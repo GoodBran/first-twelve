@@ -4,12 +4,16 @@ import { counterattacks } from './courses/counterattacks.ts';
 import { queenPawnAttacks } from './courses/queenPawnAttacks.ts';
 import type { OpeningChapter } from './openingCourses.ts';
 import type { EcoEntryTuple } from './types.ts';
+import { courseStudyLines } from './courseStudy.ts';
 
 export interface OpponentReply {
   /** Number of main-line half-moves already played before the opponent deviates. */
   ply: number;
   moves: string;
+  title: string;
   note: string;
+  /** Teaching position counted from the opponent's deviation, starting at one. */
+  checkpoint: { after: number; note: string };
 }
 
 export interface AttackingCourse {
@@ -24,5 +28,5 @@ export const attackingCourses: AttackingCourse[] = [
   ...kingPawnAttacks, ...centralAttacks, ...queenPawnAttacks, ...counterattacks,
 ];
 
-export const attackingLines: EcoEntryTuple[] = attackingCourses.map(({ eco, name, chapter }) =>
-  [eco, name + ' · ' + chapter.title, chapter.pgn]);
+export const attackingLines = attackingCourses.flatMap(course => courseStudyLines(course).map(
+  (line): EcoEntryTuple => [course.eco, course.name + ' · ' + line.title, line.pgn]));

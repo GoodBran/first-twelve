@@ -3,6 +3,7 @@ import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
 import { attackingCourses, attackingLines } from '../src/core/attackingCourses.ts';
 import { prepareOpponentReply } from '../src/core/opponentReplies.ts';
+import { courseStudyLines } from '../src/core/courseStudy.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modelGameLines, referenceCourses } from '../src/core/openingCourses.ts';
@@ -60,6 +61,47 @@ describe('opening courses and continuations', () => {
         expect(p.totalTurns).toBeGreaterThanOrEqual(3);
         p.restart();
         expect(p.ply).toBe(chapter.startPly);
+      }
+    }
+  });
+
+  it('gives each side a main line and two independently drillable opponent decisions', () => {
+    const branchIds = new Set<string>();
+    for (const course of attackingCourses) {
+      const main = new LinePractice(library.find(l => l.pgn === course.chapter.pgn)!, 'white');
+      for (const side of ['white', 'black'] as const) {
+        const [first, ...branches] = courseStudyLines(course, side);
+        expect(first).toBe(course.chapter);
+        expect(branches).toHaveLength(2);
+        for (const lesson of branches) {
+          const id = lineId(lesson.pgn);
+          expect(branchIds.has(id)).toBe(false);
+          branchIds.add(id);
+          const p = new LinePractice(library.find(l => l.id === id)!, side, lesson.startPly);
+          expect(p.yourTurn).toBe(false);
+          expect(makeFen(p.position.toSetup())).toBe(makeFen(main.positionAt(p.ply).toSetup()));
+          expect(p.next!.san).toBe(lesson.opponentMove);
+          expect(p.next!.san).not.toBe(main.steps[p.ply].san);
+          for (const moment of lesson.moments) {
+            expect(moment.ply).toBeGreaterThan(lesson.startPly);
+            expect(p.positionAt(moment.ply - 1).turn).toBe(side);
+            expect(moment.note.trim()).not.toBe('');
+          }
+          expect(lesson.check.answer.trim()).not.toBe('');
+          while (p.next) {
+            if (p.yourTurn) expect(p.attempt(p.next.san)).toBe('correct');
+            else {
+              const source = prepareOpponentReply(p, course, p.ply, p.next.san)!;
+              p.playReply();
+              expect(source.fen).toBe(makeFen(p.position.toSetup()));
+              if (p.next) expect(source.repertoireAnswers?.[makeFen(p.position.toSetup(), { epd: true })]?.san).toBe(p.next.san);
+            }
+          }
+          expect(p.playedTurns).toBe(p.totalTurns);
+          expect(p.totalTurns >= 4 || p.position.isCheckmate()).toBe(true);
+          p.restart();
+          expect(p.ply).toBe(lesson.startPly);
+        }
       }
     }
   });

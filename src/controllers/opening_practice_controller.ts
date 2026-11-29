@@ -16,10 +16,11 @@ import { createRef, ref } from 'lit-html/directives/ref.js';
 import { bookBranches, buildLibrary, findLines, readPracticeMove, LinePractice, lineId, lineUrl, type BookLine } from '../core/openingPractice.ts';
 import type { OpeningChapter } from '../core/openingCourses.ts';
 import type { AttackingCourse } from '../core/attackingCourses.ts';
+import { courseStudyLines, type CourseStudyLine } from '../core/courseStudy.ts';
 import { prepareOpponentReply } from '../core/opponentReplies.ts';
 import { findCourses, indexCourses } from '../core/courseSearch.ts';
 import { openPlayOn } from '../core/playOn.ts';
-import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type StudyMode } from '../core/openingProgress.ts';
+import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type OpeningProgress, type StudyMode } from '../core/openingProgress.ts';
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
@@ -31,12 +32,11 @@ const modes: Record<StudyMode, string> = { study: 'Study', guided: 'Guided pract
 const sideName = (color: Color) => color === 'white' ? 'White' : 'Black';
 const moveLabel = (ply: number, san: string) => Math.floor(ply / 2) + 1 + (ply % 2 ? '… ' : '. ') + san;
 const PAGE = 16;
-const recallLength = (line: BookLine, side: Color) => {
-  const turns = side === 'white' ? Math.ceil(line.plies / 2) : Math.floor(line.plies / 2);
-  return turns + (turns === 1 ? ' move' : ' moves');
-};
 const courseSlug = (course: AttackingCourse) => course.name.normalize('NFD').replace(/\p{M}|['’]/gu, '').toLowerCase().replaceAll(' ', '-');
 const courseUrl = (course: AttackingCourse, side: Color) => '#/openings/' + side + '/courses/' + courseSlug(course);
+const lineTrigger = (line: CourseStudyLine) => line.opponentMove ? 'After ' + moveLabel(line.startPly, line.opponentMove) : 'Main line';
+const lineStatus = (entry?: OpeningProgress) => entry?.cleanRuns ? 'Recalled' : entry?.guided ? 'Guided run complete' :
+  entry?.studied ? 'Studied' : entry ? 'In progress' : 'New';
 
 export default class extends Controller {
   static targets = ['view', 'desk'];
@@ -49,6 +49,8 @@ export default class extends Controller {
   private firstMoves: string[] = [];
   private firstMove = '';
   private referenceChapters = new Map<string, OpeningChapter>();
+  private lessons = new Map<string, { course: AttackingCourse; line: CourseStudyLine }>();
+  private lesson?: CourseStudyLine;
   private replyPly?: number;
   private loading?: Promise<void>;
   private notebook = new OpeningNotebook();
@@ -98,6 +100,7 @@ export default class extends Controller {
     this.board = undefined;
     this.practice = undefined;
     this.course = undefined;
+    this.lesson = undefined;
   }
 
   private storageChanged = (event: StorageEvent) => {
@@ -144,7 +147,9 @@ export default class extends Controller {
             for (const { chapters } of referenceCourses) {
               for (const chapter of chapters) this.referenceChapters.set(chapter.pgn, chapter);
             }
-            for (const { name, chapter } of attackingCourses) {
+            for (const course of attackingCourses) {
+              const { name, chapter } = course;
+              for (const line of courseStudyLines(course)) this.lessons.set(lineId(line.pgn), { course, line });
               const practice = new LinePractice(this.byId.get(lineId(chapter.pgn))!, 'white', chapter.startPly);
               this.diagrams.set(name, practice.position.board);
             }
@@ -175,8 +180,16 @@ export default class extends Controller {
         render(html`<div class="school-message"><h1 tabindex="-1">Line unavailable</h1>
           <a class="btn" href=${this.shelfUrl('library')}>Browse the opening library</a></div>`, this.viewTarget);
       } else {
-        this.course = this.courseIndex.find(({ course }) => course.chapter.pgn === line.pgn)?.course;
-        this.practice = new LinePractice(line, this.side, this.course?.chapter.startPly);
+        const lesson = this.lessons.get(line.id);
+        if (lesson?.line.learner && lesson.line.learner !== this.side && line.source === 'course') {
+          history.replaceState(history.state, '', courseUrl(lesson.course, this.side));
+          return this.route();
+        }
+        if (!lesson?.line.learner || lesson.line.learner === this.side) {
+          this.course = lesson?.course;
+          this.lesson = lesson?.line;
+        }
+        this.practice = new LinePractice(line, this.side, this.lesson?.startPly);
         const checkpoint = this.notebook.get(this.side, line.id)?.checkpoint;
         this.mode = action === 'at' || action === 'replies' ? 'study' : action === 'test' ? 'recall' : checkpoint?.mode ?? 'study';
         this.practice.seek(action === 'at' ? Number(branchPly) : action === 'test' ? 0 : checkpoint?.ply ?? 0);
@@ -187,8 +200,7 @@ export default class extends Controller {
         if (this.course && action === 'replies') {
           const requested = branchPly === undefined ? NaN : Number(branchPly);
           const position = Number.isInteger(requested) ? this.practice.positionAt(requested) : undefined;
-          this.replyPly = position && position.turn !== this.side && !position.isEnd() ? requested :
-            this.course.chapter.replies.find(r => this.practice!.positionAt(r.ply).turn !== this.side)!.ply;
+          this.replyPly = position && position.turn !== this.side && !position.isEnd() ? requested : this.firstReplyPly();
         }
         if (action === 'test' || action === 'at') history.replaceState(history.state, '', lineUrl(line.pgn, this.side));
         this.checkpoint();
@@ -218,7 +230,8 @@ export default class extends Controller {
   private colors(line?: BookLine) {
     return html`<div class="school-colors" role="group" aria-label="Repertoire color">
       ${(['white', 'black'] as const).filter(side => side === 'white' || !line || line.plies > 1).map(side => html`
-        <a aria-current=${side === this.side ? 'true' : 'false'} href=${line ? lineUrl(line.pgn, side) : this.course ? courseUrl(this.course, side) : this.shelfUrl(this.shelf, side)}>
+        <a aria-current=${side === this.side ? 'true' : 'false'} href=${line && (!this.lesson?.learner || side === this.side)
+          ? lineUrl(line.pgn, side) : this.course ? courseUrl(this.course, side) : this.shelfUrl(this.shelf, side)}>
           <i class=${side + '-stone'}></i>${sideName(side)}</a>`)}
     </div>`;
   }
@@ -236,22 +249,44 @@ export default class extends Controller {
   private renderCourse(course: AttackingCourse) {
     const chapter = course.chapter;
     const link = lineUrl(chapter.pgn, this.side);
-    const progress = this.notebook.get(this.side, lineId(chapter.pgn));
+    const lines = courseStudyLines(course, this.side);
+    const next = this.nextCourseLine(course);
+    const progress = next && this.notebook.get(this.side, lineId(next.pgn));
     const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
     document.title = course.name + ' · Opening courses';
     render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Opening courses</a></div>
       <header class="course-overview">
         ${this.diagram(course)}
         <div><h1 tabindex="-1">${course.name}</h1><p>${course.plan}</p>
-          <small>${chapter.title} · ${p.totalTurns} moves to recall as ${sideName(this.side)}</small></div>
+          <small>${lines.length} study lines · ${lines.filter(l => this.notebook.get(this.side, lineId(l.pgn))?.cleanRuns).length} recalled as ${sideName(this.side)}</small></div>
         ${this.colors()}
       </header>
-      <div class="school-section-heading"><h2>Critical positions</h2><div class="lesson-actions">
-        <a class="btn primary small" href=${link}>${progress ? 'Continue course' : 'Study main line'}</a>
-        <a class="btn small" href=${link + '/replies'}>Opponent replies</a></div></div>
+      <div class="course-plan-body"><div class="school-section-heading"><h2>Your study lines</h2>
+        <a class="btn primary small" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${next ? progress ? 'Continue line' :
+          next.opponentMove ? 'Study next line' : 'Study main line' : 'Review main line'}</a></div>
+      <ol class="course-outline study-lines">${lines.map(line => {
+        const total = this.turnsToRecall(this.byId.get(lineId(line.pgn))!);
+        return html`<li><a href=${lineUrl(line.pgn, this.side)}>
+          <strong>${lineTrigger(line)}</strong><h3>${line.title}</h3>
+          <small>${total} · ${lineStatus(this.notebook.get(this.side, lineId(line.pgn)))}</small></a></li>`;
+      })}</ol>
+      <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
       <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
         <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
-      </a></li>`)}</ol>`, this.viewTarget);
+      </a></li>`)}</ol></details>
+      <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></div></div>`, this.viewTarget);
+  }
+
+  private nextCourseLine(course: AttackingCourse) {
+    return courseStudyLines(course, this.side).find(line => !this.notebook.get(this.side, lineId(line.pgn))?.cleanRuns);
+  }
+
+  private turnsToRecall(line: BookLine) {
+    const lesson = this.lessons.get(line.id)?.line;
+    const start = lesson && (!lesson.learner || lesson.learner === this.side) ? lesson.startPly : 0;
+    const count = this.side === 'white' ? Math.ceil : Math.floor;
+    const turns = count(line.plies / 2) - count(start / 2);
+    return turns + (turns === 1 ? ' move' : ' moves');
   }
 
   private renderShelf() {
@@ -261,7 +296,7 @@ export default class extends Controller {
       .sort((a, b) => this.notebook.get(this.side, b.id)!.updated - this.notebook.get(this.side, a.id)!.updated)[0];
     render(html`<div class="school-heading">
       <div><h1 tabindex="-1">Opening study</h1><p>${this.shelf === 'courses'
-        ? 'Start at a critical position, play one attacking line, and test the opponent’s replies.'
+        ? 'Learn the main line first. Then practice what to play when your opponent changes course.'
         : 'Learn the ideas behind a line, then play it from memory.'}</p></div>
       ${this.colors()}
     </div>
@@ -289,12 +324,13 @@ export default class extends Controller {
       <span role="status">${matches.length} ${matches.length === 1 ? 'course' : 'courses'}</span>
     </div>
     ${matches.length ? html`<div class="course-grid">${matches.map(({ course }) => {
-        const progress = this.notebook.get(this.side, lineId(course.chapter.pgn));
+        const lines = courseStudyLines(course, this.side);
+        const recalled = lines.filter(line => this.notebook.get(this.side, lineId(line.pgn))?.cleanRuns).length;
         return html`<article class="course-card">
-          <a class="course-entry" href=${lineUrl(course.chapter.pgn, this.side)}>
+          <a class="course-entry" href=${courseUrl(course, this.side)}>
             ${this.diagram(course)}<div><h3>${course.name}</h3><p>${course.chapter.title}</p></div></a>
-          <div class="course-footer"><a href=${courseUrl(course, this.side)} aria-label=${course.name + ' course outline'}>Course plan</a>
-            ${progress?.cleanRuns ? html`<small>Recalled</small>` : nothing}</div></article>`;
+          <div class="course-footer"><a href=${lineUrl(course.chapter.pgn, this.side)} aria-label=${course.name + ' main line'}>Main line</a>
+            <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small></div></article>`;
       })}</div>` : html`<div class="school-message"><h3>No matching courses</h3>
         <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderShelf();
           this.viewTarget.querySelector<HTMLInputElement>('.course-filters input')?.focus(); }}>Clear filters</button></div>`}`;
@@ -302,7 +338,11 @@ export default class extends Controller {
 
   private renderCatalog(saved: BookLine[], due: BookLine[]) {
     const repertoire = this.shelf === 'repertoire';
-    const matches = findLines(repertoire ? saved : this.library, this.query, this.side, true);
+    const catalog = repertoire ? saved : this.library.filter(line => {
+      const learner = this.lessons.get(line.id)?.line.learner;
+      return line.source !== 'course' || !learner || learner === this.side;
+    });
+    const matches = findLines(catalog, this.query, this.side, true);
     this.page = Math.max(0, Math.min(this.page, Math.ceil(matches.length / PAGE) - 1));
     const start = this.page * PAGE;
     return html`<div class="school-section-heading"><h2>${repertoire ? sideName(this.side) + ' repertoire' : 'All opening lines'}</h2>
@@ -319,7 +359,7 @@ export default class extends Controller {
           const rec = this.notebook.get(this.side, line.id);
           return html`<li><a href=${lineUrl(line.pgn, this.side)}><span class="book-code">${line.eco}</span>
             <span><strong>${line.name}</strong><small>${line.pgn}</small></span>
-            <span class="catalog-status">${repertoire ? reviewLabel(rec) : recallLength(line, this.side)}</span></a></li>`;
+            <span class="catalog-status">${repertoire ? reviewLabel(rec) : this.turnsToRecall(line)}</span></a></li>`;
         })}</ul>
         ${!matches.length ? html`<p class="school-message">No lines match this search.</p>` : nothing}
         ${matches.length > PAGE ? html`<div class="school-paging">
@@ -429,11 +469,14 @@ export default class extends Controller {
     }
   }
 
+  private firstReplyPly() {
+    if (this.lesson?.learner) return this.lesson.startPly;
+    const branches = courseStudyLines(this.course!, this.side).filter(line => line.opponentMove);
+    return (branches.find(line => line.startPly >= this.practice!.ply) ?? branches[0]).startPly;
+  }
+
   private openReplies(p: LinePractice) {
-    const chapter = this.course!.chapter;
-    const choices = chapter.replies.filter(reply => p.positionAt(reply.ply).turn !== this.side).sort((a, b) => a.ply - b.ply);
-    const first = choices.find(reply => reply.ply >= p.ply) ?? choices[0];
-    this.setReplyPly(p, p.ply > p.startPly && p.next && p.position.turn !== this.side ? p.ply : first.ply);
+    this.setReplyPly(p, p.ply >= p.startPly && p.next && p.position.turn !== this.side ? p.ply : this.firstReplyPly());
     this.mode = 'study';
     this.promotion = '';
     window.clearTimeout(this.replyTimer);
@@ -476,20 +519,27 @@ export default class extends Controller {
     const turns = p.steps.map((step, i) => ({ san: step.san, ply: i })).filter(item => p.positionAt(item.ply).turn !== this.side);
     const last = p.steps.length;
     if (p.positionAt(last).turn !== this.side && !p.positionAt(last).isEnd()) turns.push({ san: 'After the line', ply: last });
-    const prepared = course.chapter.replies.filter(reply => reply.ply === ply);
+    const sharedReplies = course.chapter.replies.filter(reply => !this.lesson?.learner || reply.ply <= this.lesson.startPly);
+    const prepared = sharedReplies.filter(reply => reply.ply === ply);
     const main = p.steps[ply]?.san;
     const choices = new Map<string, string>();
-    if (main) choices.set(main, 'Main line');
-    for (const reply of prepared) choices.set(reply.moves.split(' ')[0], 'Prepared alternative');
+    if (main) choices.set(main, this.lesson?.learner ? 'Study line' : 'Main line');
+    for (const reply of prepared) {
+      const san = reply.moves.split(' ')[0];
+      if (!choices.has(san)) choices.set(san, 'Prepared alternative');
+    }
+    if (this.lesson?.learner && ply === this.lesson.startPly) {
+      choices.set(lineId(course.chapter.pgn).split('~')[ply], 'Main line');
+    }
     for (const branch of bookBranches(this.library, p.line, ply, this.side)) {
       if (choices.size >= 3) break;
       if (!choices.has(branch.san)) choices.set(branch.san, 'Book reply');
     }
-    const preparedTurns = new Set(course.chapter.replies.map(r => r.ply));
+    const preparedTurns = new Set(sharedReplies.map(r => r.ply));
     const option = (turn: { san: string; ply: number }) => html`<option value=${turn.ply} .selected=${turn.ply === ply}>
       ${moveLabel(turn.ply, turn.san)}</option>`;
     return html`<div class="lesson-content reply-study"><h2 tabindex="-1">Opponent replies</h2>
-      <label>Opponent’s main-line turn<select @change=${(e: Event) => {
+      <label>Opponent’s turn<select @change=${(e: Event) => {
         this.setReplyPly(p, Number((e.target as HTMLSelectElement).value));
         this.promotion = '';
         this.updateLesson();
@@ -504,7 +554,7 @@ export default class extends Controller {
         this.setReplyPly(p, undefined);
         this.promotion = '';
         this.updateLesson();
-      }}>Back to main line</button></div>`;
+      }}>Back to ${this.lesson?.learner ? 'study line' : 'main line'}</button></div>`;
   }
 
   private explore(p: LinePractice, firstMove?: string) {
@@ -514,7 +564,7 @@ export default class extends Controller {
   }
 
   private renderLesson(p: LinePractice) {
-    const chapter = this.course?.chapter ?? this.referenceChapters.get(p.line.pgn);
+    const chapter = this.lesson ?? this.referenceChapters.get(p.line.pgn);
     const currentNote = chapter?.moments.find(moment => moment.ply === p.ply)?.note;
     const bookGrade = p.line.source === 'book' || store.ecoMap?.[makeFen(p.position.toSetup(), { epd: true })] ? 'book' : undefined;
     const rec = this.notebook.get(this.side, p.line.id)!;
@@ -525,10 +575,10 @@ export default class extends Controller {
     const branches = study && !this.course && p.ply ? bookBranches(this.library, p.line, p.ply, this.side) : [];
     render(html`
       <div class="lesson-crumb"><a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>Opening study</a>
-        <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a>` : p.line.eco}
+        <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name} · Course plan</a>` : p.line.eco}
         <a class="lesson-repertoire" href=${this.shelfUrl('repertoire')}>My repertoire</a></div>
       <div class="school-heading lesson-heading"><div>
-        <h1 tabindex="-1">${title}</h1><p>${p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
+        <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
       </div><div class="lesson-tools">${this.colors(p.line)}
         <button class="btn small" aria-pressed=${rec.saved} @click=${() => {
           this.notebook.update(this.side, p.line.id, entry => { entry.saved = !entry.saved; }); this.renderLesson(p);
@@ -546,8 +596,8 @@ export default class extends Controller {
         <div class="lesson-panel">
           <div class="lesson-modes" role="group" aria-label="Learning mode">${(Object.keys(modes) as StudyMode[]).map(mode =>
             html`<button aria-pressed=${mode === this.mode} @click=${() => { if (mode !== this.mode || this.replyPly !== undefined) this.changeMode(mode); }}>${modes[mode]}</button>`)}</div>
-          ${this.replyPly !== undefined ? this.renderOpponentReplies(p, this.course!, this.replyPly) : study ? html`<div class="lesson-content"><div class="study-reading" aria-live="polite"><h2>${p.ply ? moveLabel(p.ply - 1, p.steps[p.ply - 1].san) : chapter ? 'Lesson focus' : 'The starting position'}</h2>
-            <p>${this.course && p.ply === p.startPly ? this.course.chapter.idea : p.ply ? currentNote ?? p.steps[p.ply - 1].note : chapter?.idea ?? 'Step through the line to see how each side reaches the book position.'}</p>
+          ${this.replyPly !== undefined ? this.renderOpponentReplies(p, this.course!, this.replyPly) : study ? html`<div class="lesson-content"><div class="study-reading" aria-live="polite"><h2>${this.lesson?.opponentMove && p.ply === p.startPly ? lineTrigger(this.lesson) : p.ply ? moveLabel(p.ply - 1, p.steps[p.ply - 1].san) : chapter ? 'Lesson focus' : 'The starting position'}</h2>
+            <p>${this.lesson && p.ply === p.startPly ? this.lesson.idea : p.ply ? currentNote ?? p.steps[p.ply - 1].note : chapter?.idea ?? 'Step through the line to see how each side reaches the book position.'}</p>
             ${this.course && p.next ? html`<button class="text-button" @click=${() => this.seek(p.ply + 1)}>
               ${p.yourTurn ? 'Play' : 'Expect'} ${moveLabel(p.ply, p.next.san)}</button>` : nothing}</div>
             ${chapter ? html`<div class="key-positions"><h3>Key positions</h3><div class="school-score">
@@ -584,15 +634,18 @@ export default class extends Controller {
       const rec = this.notebook.get(this.side, p.line.id)!;
       const misses = [...this.assisted].filter(i => i < p.steps.length).sort((a, b) => a - b);
       const due = this.dueLines.find(line => line.id !== p.line.id);
+      const recalled = !guided && !misses.length && !!this.course;
+      const next = recalled ? this.nextCourseLine(this.course!) : undefined;
       return html`<div class="lesson-content"><div role="status"><h2 tabindex="-1" class="drill-result">${guided ? 'Guided run complete' : !misses.length ? 'Recalled unaided' : 'Recall test complete'}</h2></div>
         <p>${guided ? 'Now play your side without the move arrows.' :
           (p.totalTurns - misses.length) + ' of ' + p.totalTurns + ' moves recalled without a hint or retry.'}</p>
         ${misses.length ? html`<div class="chapter-idea"><h3>Revisit these moves</h3><div class="school-score">
           ${misses.map(i => html`<button @click=${() => { this.changeMode('study'); this.seek(i + 1); }}>${moveLabel(i, p.steps[i].san)}</button>`)}</div></div>` : nothing}
         <p class="minor">${reviewLabel(rec)}${this.notebook.persistent ? ' · Saved on this device' : ''}</p>
-        <div class="lesson-actions"><button class="btn primary" @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
-          ${!guided && due ? html`<a class="btn" href=${lineUrl(due.pgn, this.side) + '/test'}>Next due line</a>` :
-            this.course ? html`<button class="btn" @click=${() => this.openReplies(p)}>Opponent replies</button>` : nothing}
+        <div class="lesson-actions">${recalled ? html`<a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : courseUrl(this.course!, this.side)}>
+          ${next ? next.opponentMove ? 'Study ' + moveLabel(next.startPly, next.opponentMove) : 'Study main line' : 'View course progress'}</a>` : nothing}
+          <button class=${recalled ? 'btn' : 'btn primary'} @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
+          ${!guided && !this.course && due ? html`<a class="btn" href=${lineUrl(due.pgn, this.side) + '/test'}>Next due line</a>` : nothing}
           <button class="text-button" @click=${() => this.explore(p)}>Play from here</button></div>
       </div>`;
     }

@@ -20,10 +20,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 27, note: 'The e5-pawn recaptures on f6 after the knight check. It now controls e7 and g7, two squares close to Black’s uncastled king.' },
       ],
       replies: [
-        { ply: 13, moves: 'h6 h5', note: 'Attack the bishop on g6 with the pawn. Black has cleared h7 for a retreat, but White gains space and keeps the e2-knight available for f4.' },
-        { ply: 12, moves: 'Nf4 cxd4', note: 'Hit the c3-knight with the c-pawn. White must price the attack on g6 against the threat to the other knight.' },
-        { ply: 9, moves: 'Be4 Nxe4', note: 'Capture the bishop with the c3-knight. If the d5-pawn takes back, Black has given up the bishop pair and opened d5.' },
-        { ply: 14, moves: 'Bg5 Qb6', note: 'Aim the queen at b2. White’s bishop has left c1, and the black pawn on c5 continues to attack d4.' },
+        {
+          ply: 13, title: 'Castle behind the pawn advance',
+          moves: 'h6 h5 Bh7 Be3 Ne7 f4 Nec6 Qd2 Nd7 O-O-O',
+          note: 'Attack the bishop on g6 with the pawn. Black has cleared h7 for a retreat, but White gains space and keeps the e2-knight available for f4.',
+          checkpoint: { after: 10, note: 'Castling long puts the king on c1 and the rook on d1 behind the queen. The h-pawn holds space on the opposite wing.' },
+        },
+        {
+          ply: 12, title: 'Block the bishop check',
+          moves: 'Nf4 cxd4 Bb5+ Nc6 Bxc6+ bxc6 Qxd4 Ne7 Be3 h5',
+          note: 'Hit the c3-knight with the c-pawn. White must price the attack on g6 against the threat to the other knight.',
+          checkpoint: { after: 4, note: 'The knight on c6 blocks the b5-bishop’s check and attacks d4, so White must decide whether to exchange on c6.' },
+        },
+        {
+          ply: 9, title: 'Recover the e4-pawn',
+          moves: 'Be4 Nxe4 dxe4 Bg2 c5 Bxe4 Nc6 Nf3 cxd4 Bxc6+',
+          note: 'Capture the bishop with the c3-knight. If the d5-pawn takes back, Black has given up the bishop pair and opened d5.',
+          checkpoint: { after: 6, note: 'The bishop from g2 recovers the pawn on e4 and gains a diagonal toward the rook on a8.' },
+        },
+        {
+          ply: 14, title: 'Trade queens on d4',
+          moves: 'Bg5 Qb6 Nf4 Qxb2 Na4 Qxd4 Qxd4 cxd4 Nxg6 fxg6',
+          note: 'Aim the queen at b2. White’s bishop has left c1, and the black pawn on c5 continues to attack d4.',
+          checkpoint: { after: 8, note: 'The c5-pawn recaptures the queen on d4. With both queens off the board, Black can answer the knight capture on g6 with the f-pawn.' },
+        },
       ],
       check: {
         question: 'Why can White take on h5 without allowing the h8-rook to recapture immediately?',
@@ -50,10 +70,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 24, note: 'The h8-rook comes to g8 to guard g7. The knight on h5 was threatening Nxg7+, and h7 is still exposed to White’s h1-rook.' },
       ],
       replies: [
-        { ply: 11, moves: 'c5 Bxe7', note: 'Exchange on e7 before meeting the pressure on d4. The black king can recapture on e7, which leaves it unable to castle.' },
-        { ply: 14, moves: 'Nf3 Qe7', note: 'Take the queen off g5. The newly developed f3-knight attacks that square, and e7 keeps the queen near the center.' },
-        { ply: 10, moves: 'Bxe7 Qxe7', note: 'Recapture with the queen to keep the king on e8 and preserve castling rights. The queen also backs the coming challenge to White’s e5-pawn.' },
-        { ply: 15, moves: 'Qh4 Nb5', note: 'Threaten Nxc7+ with the c3-knight. The knight fork would hit the king on e8 and the rook on a8, buying time against the queen on h4.' },
+        {
+          ply: 11, title: 'Lift the h-rook',
+          moves: 'c5 Bxe7 Kxe7 Nf3 Qa5 Qd2 Nc6 dxc5 Qxc5 Rh3',
+          note: 'Exchange on e7 before meeting the pressure on d4. The black king can recapture on e7, which leaves it unable to castle.',
+          checkpoint: { after: 10, note: 'Rh3 takes advantage of the h-pawn’s advance to h4. The rook can swing across the third rank while Black’s king is still on e7.' },
+        },
+        {
+          ply: 14, title: 'Invade with the c6-knight',
+          moves: 'Nf3 Qe7 Qd2 Nf8 O-O-O Bd7 Bd3 Nc6 Rh3 Nb4',
+          note: 'Take the queen off g5. The newly developed f3-knight attacks that square, and e7 keeps the queen near the center.',
+          checkpoint: { after: 10, note: 'Nb4 attacks the bishop on d3 and eyes a2 beside the castled king. White must reckon with the queenside attack before swinging the h3-rook across.' },
+        },
+        {
+          ply: 10, title: 'Meet the queen with …f5',
+          moves: 'Bxe7 Qxe7 Bd3 a6 Qg4 f5 exf6 Nxf6 Qh4 Bd7',
+          note: 'Recapture with the queen to keep the king on e8 and preserve castling rights. The queen also backs the coming challenge to White’s e5-pawn.',
+          checkpoint: { after: 8, note: 'The knight recaptures the pawn that took en passant. From f6 it attacks the queen on g4 and gains a tempo for development.' },
+        },
+        {
+          ply: 15, title: 'Force the king to move',
+          moves: 'Qh4 Nb5 Kd8 Qf3 Rf8 O-O-O a6 Nc3 h6 Be2',
+          note: 'Threaten Nxc7+ with the c3-knight. The knight fork would hit the king on e8 and the rook on a8, buying time against the queen on h4.',
+          checkpoint: { after: 6, note: 'Castling long brings the rook to d1 opposite the black king on d8. White still has the h-file for the other rook.' },
+        },
       ],
       check: {
         question: 'Why play Nh3 before Nf4?',
@@ -78,10 +118,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 20, note: 'After the exchanges Black has an isolated pawn on d5. It attacks c4 and e4, while the rook on g1 still supports White’s g-pawn.' },
       ],
       replies: [
-        { ply: 11, moves: 'Nc6 g5', note: 'Drive the f6-knight away before Black can stop g5 with the h-pawn.' },
-        { ply: 12, moves: 'g5 hxg5', note: 'Capture with the h6-pawn. White pushed g5 before h4, so no white pawn can recapture on g5.' },
-        { ply: 13, moves: 'a6 Qf3', note: 'Bring the queen behind the attack. It now looks up the f-file at the f6-knight, which White intends to drive away with g5.' },
-        { ply: 16, moves: 'Bb5 Bd7', note: 'Break the pin by developing the c8-bishop to d7. Once the bishop stands behind c6, the knight can move without exposing its king.' },
+        {
+          ply: 11, title: 'Support the g5 wedge',
+          moves: 'Nc6 g5 Nd7 Be3 Be7 h4 O-O Qd2 Nxd4 Qxd4',
+          note: 'Drive the f6-knight away before Black can stop g5 with the h-pawn.',
+          checkpoint: { after: 8, note: 'Qd2 connects the queen with the bishop on e3 and clears d1 for queenside castling while the g5-pawn holds its ground.' },
+        },
+        {
+          ply: 12, title: 'Counterattack on b6',
+          moves: 'g5 hxg5 Bxg5 Nc6 Qd2 Nxd4 Qxd4 Bd7 O-O-O Qb6',
+          note: 'Capture with the h6-pawn. White pushed g5 before h4, so no white pawn can recapture on g5.',
+          checkpoint: { after: 10, note: 'Qb6 attacks b2 next to White’s castled king, giving Black a target on the opposite wing.' },
+        },
+        {
+          ply: 13, title: 'Reroute the d4-knight',
+          moves: 'a6 Qf3 e5 Nf5 Nc6 Bd3 g6 Ne3 Be6 Bd2',
+          note: 'Bring the queen behind the attack. It now looks up the f-file at the f6-knight, which White intends to drive away with g5.',
+          checkpoint: { after: 8, note: 'Ne3 withdraws the knight from the g6-pawn’s attack and keeps d5 under control.' },
+        },
+        {
+          ply: 16, title: 'Unpin before recapturing',
+          moves: 'Bb5 Bd7 exd5 Nxd5 Nxd5 exd5 Be3 Be7 Qf3 O-O',
+          note: 'Break the pin by developing the c8-bishop to d7. Once the bishop stands behind c6, the knight can move without exposing its king.',
+          checkpoint: { after: 6, note: 'The e6-pawn takes back on d5 after the knights are exchanged. It controls c4 and e4, and the f8-bishop can come to e7 before Black castles.' },
+        },
       ],
       check: {
         question: 'After 9.exd5 Nxd5, which white knight can exchange on d5?',
@@ -108,10 +168,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 25, note: 'For the second time, each side captures a knight with a pawn. Qxf3 removes Black’s advanced pawn, while White’s pawn on c6 still attacks b7.' },
       ],
       replies: [
-        { ply: 7, moves: 'Ne4 d4', note: 'Support e5 with the d-pawn and open the c1-bishop. If the e4-knight takes on c3, bxc3 gives White a pawn behind d4.' },
-        { ply: 8, moves: 'Nb1 Nfd7', note: 'Save the f6-knight once the attacked c3-knight retreats. Black keeps the advanced d4-pawn and challenges e5 from d7.' },
-        { ply: 6, moves: 'cxd5 exd5', note: 'Recapture from e6. Black restores a pawn on d5 and clears the c8-bishop’s diagonal while White prepares e5.' },
-        { ply: 11, moves: 'gxf6 d4', note: 'Take the center while Black’s g-file is open. The d4-pawn earns space and the c1-bishop can now develop.' },
+        {
+          ply: 7, title: 'Build the c-pawn wedge',
+          moves: 'Ne4 d4 Nxc3 bxc3 c5 Nf3 cxd4 cxd4 Nc6 c5',
+          note: 'Support e5 with the d-pawn and open the c1-bishop. If the e4-knight takes on c3, bxc3 gives White a pawn behind d4.',
+          checkpoint: { after: 10, note: 'The pawn on c5 takes d6 away from Black’s pieces. With e5 and d4 also held by white pawns, the c6-knight has little room to move forward.' },
+        },
+        {
+          ply: 8, title: 'Double up on e5',
+          moves: 'Nb1 Nfd7 Nf3 Nc6 d3 Ndxe5 Nxe5 Nxe5 Qh5 Qf6',
+          note: 'Save the f6-knight once the attacked c3-knight retreats. Black keeps the advanced d4-pawn and challenges e5 from d7.',
+          checkpoint: { after: 6, note: 'The d7-knight captures on e5 with the c6-knight ready to recapture there. Black uses both knights to remove White’s advanced pawn.' },
+        },
+        {
+          ply: 6, title: 'Answer a capture with a capture',
+          moves: 'cxd5 exd5 e5 d4 exf6 dxc3 dxc3 Qxf6 Nf3 Bd6',
+          note: 'Recapture from e6. Black restores a pawn on d5 and clears the c8-bishop’s diagonal while White prepares e5.',
+          checkpoint: { after: 6, note: 'The d4-pawn takes the knight on c3 while White’s pawn is still on f6. Black can recapture on f6 after White removes the c3-pawn.' },
+        },
+        {
+          ply: 11, title: 'Chase the c6-knight',
+          moves: 'gxf6 d4 c5 Rb1 Nc6 Nf3 Bg7 d5 Ne7 Bd3',
+          note: 'Take the center while Black’s g-file is open. The d4-pawn earns space and the c1-bishop can now develop.',
+          checkpoint: { after: 8, note: 'The d-pawn advances with an attack on c6. Driving the knight back gives White room before the bishop on g7 can threaten the queenside.' },
+        },
       ],
       check: {
         question: 'Why can White answer the attack on c3 with d4?',
@@ -138,10 +218,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 25, note: 'Ng5 attacks the e6-pawn. White is two pawns down and needs to keep pressure on the exposed king before Black finishes developing.' },
       ],
       replies: [
-        { ply: 11, moves: 'Nf6 e5', note: 'Attack the new knight before castling. If it moves, the e-pawn gains time and Black still has a king in the center.' },
-        { ply: 14, moves: 'Qd5 Be6', note: 'Develop the bishop with an attack on the queen. From e6 the bishop also cuts the c4-bishop’s diagonal to f7.' },
-        { ply: 15, moves: 'h6 Re1', note: 'Bring the f1-rook behind the e-pawn. Opening the e-file with e5 will expose Black’s uncastled king to that rook.' },
-        { ply: 16, moves: 'Re1 O-O', note: 'Castle before White opens the e-file. The king escapes e8 and the rook on f8 helps cover f7 against the c4-bishop.' },
+        {
+          ply: 11, title: 'Take the queen with check',
+          moves: 'Nf6 e5 d5 exf6 dxc4 Qxd8+ Nxd8 fxg7 Rg8 Bh6',
+          note: 'Attack the new knight before castling. If it moves, the e-pawn gains time and Black still has a king in the center.',
+          checkpoint: { after: 6, note: 'Qxd8+ uses the newly cleared d-file to force a queen exchange before the pawn on f6 takes on g7.' },
+        },
+        {
+          ply: 14, title: 'Remove the c4-bishop',
+          moves: 'Qd5 Be6 Qd3 Bxc4 Qxc3 Be6 Ng5 Nf6 Nxe6 fxe6',
+          note: 'Develop the bishop with an attack on the queen. From e6 the bishop also cuts the c4-bishop’s diagonal to f7.',
+          checkpoint: { after: 4, note: 'Bxc4 takes the bishop that was aiming at f7. The same bishop can retreat to e6 after the white queen captures on c3.' },
+        },
+        {
+          ply: 15, title: 'Support the center with f4',
+          moves: 'h6 Re1 Nge7 Nd4 O-O Bb3 Ng6 f4 Na5 Bc2',
+          note: 'Bring the f1-rook behind the e-pawn. Opening the e-file with e5 will expose Black’s uncastled king to that rook.',
+          checkpoint: { after: 8, note: 'The pawn on f4 supports e5 and makes it harder for Black to hold e5 with a piece as White prepares to advance the e-pawn.' },
+        },
+        {
+          ply: 16, title: 'Put the rook on e8',
+          moves: 'Re1 O-O h3 h6 Bf4 Nd7 Bd5 Qf6 Bg3 Re8',
+          note: 'Castle before White opens the e-file. The king escapes e8 and the rook on f8 helps cover f7 against the c4-bishop.',
+          checkpoint: { after: 10, note: 'Re8 puts the rook opposite White’s rook on e1, with the white e4-pawn between them. An e-pawn advance will change which rook controls the file.' },
+        },
       ],
       check: {
         question: 'Which pawn had to leave the a3–f8 diagonal for Ba3 to stop castling?',
@@ -168,10 +268,30 @@ export const centralAttacks: AttackingCourse[] = [
         { ply: 37, note: 'The pawn that began on b2 now reaches d5. The e4-pawn supports it, and vacating d4 opens the e3-bishop’s diagonal toward a7.' },
       ],
       replies: [
-        { ply: 21, moves: 'cxd4 cxd4', note: 'Recapture with the c3-pawn. The white pawn center survives, and f3 still attacks the bishop on g4.' },
-        { ply: 22, moves: 'Bd3 cxd4', note: 'Strike at the center while the bishop retreats. Taking on d4 makes White decide which pawn will anchor the center.' },
-        { ply: 20, moves: 'd5 Na5', note: 'Attack the c4-bishop with the c6-knight. Moving the knight with tempo keeps the bishop on g7 aimed at c3.' },
-        { ply: 23, moves: 'Kxf7 fxg4+', note: 'Take the bishop on g4 with a discovered check. Moving the f3-pawn opens the f1-rook’s line to the king on f7.' },
+        {
+          ply: 21, title: 'Preserve the attacking bishop',
+          moves: 'cxd4 cxd4 Na5 Bd5 Bd7 Rb1 a6 Nf4 Bb5 Re1',
+          note: 'Recapture with the c3-pawn. The white pawn center survives, and f3 still attacks the bishop on g4.',
+          checkpoint: { after: 4, note: 'Bd5 saves the bishop from the knight on a5 while pointing it at b7 through c6.' },
+        },
+        {
+          ply: 22, title: 'Open the long diagonal',
+          moves: 'Bd3 cxd4 cxd4 Be6 d5 Bxa1 Qxa1 f6 Bh6 Bf7',
+          note: 'Strike at the center while the bishop retreats. Taking on d4 makes White decide which pawn will anchor the center.',
+          checkpoint: { after: 6, note: 'Once White pushes d5, the g7-bishop has a clear diagonal through d4 and c3 to the rook on a1.' },
+        },
+        {
+          ply: 20, title: 'Attack the pawn chain',
+          moves: 'd5 Na5 Bd3 b6 h3 Bd7 Rb1 e6 c4 exd5',
+          note: 'Attack the c4-bishop with the c6-knight. Moving the knight with tempo keeps the bishop on g7 aimed at c3.',
+          checkpoint: { after: 10, note: 'The e6-pawn captures on d5. White can recapture with the c4-pawn, but then the d5-pawn loses its neighbor on c4.' },
+        },
+        {
+          ply: 23, title: 'Exchange the f-file rooks',
+          moves: 'Kxf7 fxg4+ Kg8 Rxf8+ Qxf8 Qa4 Qd8 Rd1 cxd4 cxd4',
+          note: 'Take the bishop on g4 with a discovered check. Moving the f3-pawn opens the f1-rook’s line to the king on f7.',
+          checkpoint: { after: 4, note: 'Rxf8+ trades the white rook for the rook on f8 with check. The queen must account for the check before Black can attack the white center.' },
+        },
       ],
       check: {
         question: 'What makes 13…Rxf1+ possible immediately after fxg4?',

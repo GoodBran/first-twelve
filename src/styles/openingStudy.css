@@ -154,6 +154,23 @@
 .school-branches b { font-family: var(--mono); padding-right: 5px; }
 .critical-positions a { grid-template-columns: minmax(7ch, auto) minmax(0, 1fr); align-items: baseline; }
 .critical-positions strong { font-family: var(--mono); }
+.study-lines a { grid-template-columns: minmax(9rem, auto) minmax(0, 1fr) auto; align-items: center; }
+.study-lines strong { font-family: var(--mono); font-size: .92rem; }
+.study-lines li:first-child strong { color: var(--accent); }
+.study-lines small { white-space: nowrap; }
+/* Study titles and prompts contain case-sensitive chess notation. */
+.opening-school .study-lines h3, .opening-school .lesson-heading h1, .opening-school .lesson-content h2 { text-transform: none; }
+.course-extras { margin-top: 18px; display: grid; justify-items: start; gap: 12px; }
+.course-positions { width: 100%; }
+.course-positions summary { cursor: pointer; padding-block: 8px; font-weight: 600; }
+@media (min-width: 791px) {
+  .opening-school > .course-plan-body { min-height: 0; flex-shrink: 1; overflow-y: auto; }
+}
+@media (max-width: 790px) {
+  .study-lines a { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
+  .study-lines h3 { grid-column: 1 / -1; }
+  .study-lines small { grid-column: 2; grid-row: 1; }
+}
 .reply-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .reply-choices .btn { flex-direction: column; align-items: start; gap: 2px; }
 .reply-choices strong { font-family: var(--mono); }
