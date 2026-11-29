@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
@@ -24,6 +25,7 @@ export default class extends Controller<HTMLElement> {
   private evaluation?: PositionEval;
   private busy = false;
   private failed = false;
+  private replyTimer?: number;
   private hinted = false;
   private engineReplies = true;
   private decision?: { fen: string; move: string; evaluation?: PositionEval };
@@ -68,6 +70,7 @@ export default class extends Controller<HTMLElement> {
   }
   private dismiss() {
     if (!this.source) return;
+    window.clearTimeout(this.replyTimer);
     this.worker?.terminate(); this.worker = undefined;
     this.board?.destroy(); this.board = undefined;
     this.busy = false;
@@ -84,14 +87,16 @@ export default class extends Controller<HTMLElement> {
     return this.engineReplies && this.line!.position.turn !== positionAt(this.source!.fen).turn;
   }
   private changed() {
+    window.clearTimeout(this.replyTimer);
     if (this.busy) { this.worker?.terminate(); this.worker = undefined; }
     this.busy = this.failed = this.hinted = false;
     this.evaluation = undefined;
-    this.draw();
-    if (!this.line!.result) void this.analyze();
+    if (this.line!.result) this.draw();
+    else void this.analyze();
   }
   private async analyze() {
     const line = this.line!;
+    const replyAt = performance.now() + replyPauseMs;
     const worker = this.worker ??= new StockfishWorkerClient();
     this.busy = true;
     this.failed = false;
@@ -118,10 +123,16 @@ export default class extends Controller<HTMLElement> {
         this.decision = undefined;
       }
       if (this.engineTurn) {
-        if (!evaluation.bestMoveUci || !line.play(evaluation.bestMoveUci)) throw new Error('No legal reply');
-        playBoardMove(line.frame.san);
-        this.changed();
-      } else this.draw();
+        const reply = evaluation.bestMoveUci;
+        if (!reply || !readPracticeMove(line.position, reply)) throw new Error('No legal reply');
+        // Search during the reading pause. A slow search can play as soon as it finishes.
+        this.replyTimer = window.setTimeout(() => {
+          if (!line.play(reply)) return;
+          this.changed();
+          playBoardMove(line.frame.san);
+        }, Math.max(0, replyAt - performance.now()));
+      }
+      this.draw();
     } catch {
       if (worker !== this.worker) return;
       worker.terminate(); this.worker = undefined;
@@ -166,7 +177,7 @@ export default class extends Controller<HTMLElement> {
         <div class="analysis-controls"><button class="btn small" ?disabled=${!last} @click=${() => { line.undo(this.engineReplies); this.clearDecision(); this.changed(); }}>Take back</button>
           <button class="text-button" ?disabled=${!last} @click=${() => { this.line = new AnalysisLine(source.fen); this.clearDecision(); this.changed(); }}>Reset line</button></div></div>
         <aside class="analysis-coach"><div class="coach-status"><span>Position coach</span><span aria-label="White’s evaluation">${this.evaluation ? formatEvalCp(this.evaluation.scoreCp, this.evaluation.mate) : ''}</span></div>
-          <div class="coach-reading"><h2 aria-live="polite">${end || (bot ? this.failed ? 'Reply unavailable' : 'Stockfish is thinking…' : side + ' to move')}</h2>
+          <div class="coach-reading"><h2 aria-live="polite">${end || (bot ? this.failed ? 'Reply unavailable' : 'Stockfish to move' : side + ' to move')}</h2>
           <p>${last ? line.frame.notation + ' · ' + line.frame.detail : 'Select a piece, then its destination. You can also drag it there.'}</p>
           ${this.coaching ? html`<p class="move-assessment" role="status">${this.coaching}</p>` : nothing}
           ${this.promotion ? html`<div class="coach-hint"><h3>Promote your pawn</h3>${promotionChoices(this.promotion, move => this.attempt(move))}</div>` : nothing}
@@ -190,6 +201,6 @@ export default class extends Controller<HTMLElement> {
     this.boardFen = line.frame.fen;
     this.boardPlayable = playable;
     if (this.board) { this.board.cancelMove(); this.board.set(config); }
-    else this.board = playableBoard(this.mount.value!, { ...config, premovable: { enabled: false }, animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 150 } });
+    else this.board = playableBoard(this.mount.value!, { ...config, premovable: { enabled: false } });
   }
 }

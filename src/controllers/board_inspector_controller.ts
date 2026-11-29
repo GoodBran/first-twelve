@@ -9,7 +9,7 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
-import { makeUci, parseUci } from 'chessops/util';
+import { makeSquare, makeUci, parseUci } from 'chessops/util';
 import { html, render } from 'lit-html';
 import {
   cpToWinPct,
@@ -165,7 +165,6 @@ export default class BoardInspectorController extends Controller {
       return playableBoard(mount, {
         viewOnly: true,
         coordinates: true,
-        animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
         ...config,
       });
     }
@@ -411,7 +410,6 @@ export default class BoardInspectorController extends Controller {
     if (!this.drillCg) {
       this.drillCg = playableBoard(this.drillBoardHostTarget, {
         coordinates: true, premovable: { enabled: false },
-        animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
       });
     }
 
@@ -472,7 +470,8 @@ export default class BoardInspectorController extends Controller {
     const correct = topAcceptableUcis.has(uci);
     pos.play(move);
     this.drillSolved = true;
-    this.drillCg?.set({ fen: makeFen(pos.toSetup()), movable: { color: undefined, dests: new Map() } });
+    this.drillCg?.set({ fen: makeFen(pos.toSetup()), lastMove: [makeSquare(move.from), makeSquare(move.to)],
+      turnColor: pos.turn, check: pos.isCheck(), movable: { color: undefined, dests: new Map() } });
     this.drillCg?.setAutoShapes([]);
     playBoardMove(playedSan);
     render(correct

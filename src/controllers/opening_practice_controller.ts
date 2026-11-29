@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
@@ -328,8 +329,7 @@ export default class extends Controller {
     if (this.board) {
       this.board.state.dom.bounds.clear(); this.board.cancelMove(); this.board.set(config);
     } else {
-      this.board = playableBoard(this.boardMount.value!, { ...config, coordinates: true, premovable: { enabled: false },
-        animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 160 } });
+      this.board = playableBoard(this.boardMount.value!, { ...config, coordinates: true, premovable: { enabled: false } });
     }
     if (this.mode !== 'study' && !p.next) this.viewTarget.querySelector<HTMLElement>('.drill-result')?.focus({ preventScroll: true });
     if (this.mode !== 'study' && p.next && !p.yourTurn) {
@@ -339,7 +339,7 @@ export default class extends Controller {
         playBoardMove(p.steps[p.ply - 1].san);
         this.checkpoint(!p.next);
         this.updateLesson();
-      }, 380);
+      }, replyPauseMs);
     }
   }
 

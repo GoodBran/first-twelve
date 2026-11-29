@@ -454,7 +454,6 @@ export default class extends Controller {
     };
     if (this.board) { this.board.cancelMove(); this.board.set(config); }
     else this.board = playableBoard(this.boardMount.value!, { ...config, coordinates: true,
-      drawable: { enabled: false }, premovable: { enabled: false },
-      animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 160 } });
+      drawable: { enabled: false }, premovable: { enabled: false } });
   }
 }

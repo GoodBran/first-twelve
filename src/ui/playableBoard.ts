@@ -1,4 +1,4 @@
-import { Chessground } from '@lichess-org/chessground';
+import { motionBoard } from './boardMotion.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key } from '@lichess-org/chessground/types';
@@ -6,7 +6,7 @@ import { key2pos, pos2key } from '@lichess-org/chessground/util';
 
 // Keyboard selection uses the same legal destinations and move callback as a tap.
 export function playableBoard(host: HTMLElement, config: Config): Api {
-  const board = Chessground(host, config);
+  const board = motionBoard(host, config);
   if (config.viewOnly) return board;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
