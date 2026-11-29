@@ -159,6 +159,9 @@
 .course-practice-heading { flex-wrap: wrap; }
 .course-practice-heading + .study-lines strong { color: var(--accent); }
 .course-plan-body .reply-group-heading { margin: 20px 0 8px; font-size: 1.25rem; }
+.course-followups { border-bottom: 1px solid var(--line); }
+.course-followups summary { cursor: pointer; padding: 12px 10px; font-weight: 600; }
+.course-followups summary small { margin-inline-start: .65rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .study-lines small { white-space: nowrap; }
 /* Study titles and prompts contain case-sensitive chess notation. */
 .opening-school .study-lines h3, .opening-school .lesson-heading h1, .opening-school .lesson-content h2 { text-transform: none; }

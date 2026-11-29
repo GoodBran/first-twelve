@@ -3,7 +3,7 @@ import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
 import { attackingCourses, attackingLines } from '../src/core/attackingCourses.ts';
 import { prepareOpponentReply } from '../src/core/opponentReplies.ts';
-import { courseStudyLines, mixedReplyIds } from '../src/core/courseStudy.ts';
+import { courseStudyLines, mixedReplyIds, preparedReplies } from '../src/core/courseStudy.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modelGameLines, referenceCourses } from '../src/core/openingCourses.ts';
@@ -65,24 +65,42 @@ describe('opening courses and continuations', () => {
     }
   });
 
-  it('gives each side a main line and at least five distinct, independently drillable opponent decisions', () => {
-    const branchIds = new Set<string>();
+  it('gives both sides distinct, playable opponent decisions on the main line and inside variations', () => {
+    const ids = new Set<string>();
+    const answers = new Map<string, string>();
+    function record(epd: string, san: string) {
+      if (answers.has(epd)) expect(san).toBe(answers.get(epd));
+      answers.set(epd, san);
+    }
     for (const course of attackingCourses) {
-      const main = new LinePractice(library.find(l => l.pgn === course.chapter.pgn)!, 'white');
+      const all = courseStudyLines(course);
+      const parents = new Map(all.filter(line => !line.continuationOf).map(line => [line.title, line]));
       for (const side of ['white', 'black'] as const) {
-        const [first, ...branches] = courseStudyLines(course, side);
-        expect(first).toBe(course.chapter);
-        expect(branches.length).toBeGreaterThanOrEqual(5);
-        expect(new Set(branches.map(l => l.startPly + ':' + l.opponentMove)).size).toBe(branches.length);
+        const [main, ...branches] = courseStudyLines(course, side);
+        expect(main).toBe(course.chapter);
+        expect(branches.length).toBeGreaterThanOrEqual(10);
+        expect(branches.some(l => l.continuationOf && l.continuationOf !== main.title)).toBe(true);
+        const decisions = new Set<string>();
+        const mainLine = new LinePractice(library.find(l => l.id === lineId(main.pgn))!, side, main.startPly);
+        for (let i = main.startPly; i < mainLine.steps.length; i++) {
+          const before = mainLine.positionAt(i);
+          if (before.turn === side) record(makeFen(before.toSetup(), { epd: true }), mainLine.steps[i].san);
+        }
         for (const lesson of branches) {
           const id = lineId(lesson.pgn);
-          expect(branchIds.has(id)).toBe(false);
-          branchIds.add(id);
+          expect(ids.has(id)).toBe(false);
+          ids.add(id);
+          const parent = lesson.continuationOf ? parents.get(lesson.continuationOf)! : main;
+          const parentMoves = lineId(parent.pgn).split('~');
+          expect(lesson.startPly).toBeGreaterThan(0);
+          expect(id.split('~').slice(0, lesson.startPly)).toEqual(parentMoves.slice(0, lesson.startPly));
+          expect(lesson.opponentMove).not.toBe(parentMoves[lesson.startPly]);
           const p = new LinePractice(library.find(l => l.id === id)!, side, lesson.startPly);
           expect(p.yourTurn).toBe(false);
-          expect(makeFen(p.position.toSetup())).toBe(makeFen(main.positionAt(p.ply).toSetup()));
           expect(p.next!.san).toBe(lesson.opponentMove);
-          expect(p.next!.san).not.toBe(main.steps[p.ply].san);
+          const key = makeFen(p.position.toSetup(), { epd: true }) + ' ' + lesson.opponentMove;
+          expect(decisions.has(key)).toBe(false);
+          decisions.add(key);
           for (const moment of lesson.moments) {
             expect(moment.ply).toBeGreaterThan(lesson.startPly);
             expect(p.positionAt(moment.ply - 1).turn).toBe(side);
@@ -90,9 +108,13 @@ describe('opening courses and continuations', () => {
           }
           expect(lesson.check.answer.trim()).not.toBe('');
           while (p.next) {
-            if (p.yourTurn) expect(p.attempt(p.next.san)).toBe('correct');
-            else {
-              const source = prepareOpponentReply(p, course, p.ply, p.next.san)!;
+            const pos = p.position, san = p.next.san;
+            expect(makeSan(pos, readPracticeMove(pos, san)!)).toBe(san);
+            if (p.yourTurn) {
+              record(makeFen(pos.toSetup(), { epd: true }), san);
+              expect(p.attempt(san)).toBe('correct');
+            } else {
+              const source = prepareOpponentReply(p, course, p.ply, san)!;
               p.playReply();
               expect(source.fen).toBe(makeFen(p.position.toSetup()));
               if (p.next) expect(source.repertoireAnswers?.[makeFen(p.position.toSetup(), { epd: true })]?.san).toBe(p.next.san);
@@ -107,42 +129,15 @@ describe('opening courses and continuations', () => {
     }
   });
 
-  it('keeps one answer per position, including transpositions and deviations by either color', () => {
-    const answers = new Map<string, string>();
-    function record(epd: string, move: string) {
-      if (answers.has(epd)) expect(move).toBe(answers.get(epd));
-      answers.set(epd, move);
-    }
-    for (const course of attackingCourses) {
-      const { pgn, startPly, replies } = course.chapter;
-      const line = library.find(l => l.pgn === pgn)!;
-      for (const side of ['white', 'black'] as const) {
-        const p = new LinePractice(line, side, startPly);
-        for (let i = startPly; i < p.steps.length; i++) {
-          const before = p.positionAt(i);
-          if (before.turn === side) record(makeFen(before.toSetup(), { epd: true }), p.steps[i].san);
-        }
-        const alternatives = replies.filter(r => p.positionAt(r.ply).turn !== side);
-        expect(alternatives.length).toBeGreaterThanOrEqual(2);
-        for (const r of alternatives) {
-          expect(r.ply).toBeGreaterThanOrEqual(1);
-          const [deviation, answer, ...continuation] = r.moves.split(' ');
-          expect(deviation).not.toBe(p.steps[r.ply].san);
-          const source = prepareOpponentReply(p, course, r.ply, deviation)!;
-          const after = p.positionAt(r.ply).clone();
-          after.play(readPracticeMove(after, deviation)!);
-          expect(source.fen).toBe(makeFen(after.toSetup()));
-          const epd = makeFen(after.toSetup(), { epd: true });
-          expect(source.repertoireAnswers?.[epd]?.san).toBe(answer);
-          for (const san of [answer, ...continuation]) {
-            const move = readPracticeMove(after, san)!;
-            expect(makeSan(after, move)).toBe(san);
-            if (after.turn === side) record(makeFen(after.toSetup(), { epd: true }), san);
-            after.play(move);
-          }
-        }
-      }
-    }
+  it('offers the Winawer exchange on c3 only when the current path reaches its position', () => {
+    const french = attackingCourses.find(c => c.name === 'French Defense')!;
+    const child = courseStudyLines(french, 'white').find(line => line.title === 'Winawer exchange on c3')!;
+    const index = indexCourses([french]);
+    expect(findCourses(index, child.title, 'e4', 'white')[0].lesson).toBe(child);
+    expect(findCourses(index, child.title, 'e4', 'black').some(match => match.lesson === child)).toBe(false);
+    const parent = courseStudyLines(french).find(line => line.title === child.continuationOf)!;
+    expect(preparedReplies(french, 'white', lineId(parent.pgn)).get(child.startPly)?.has('Bxc3+')).toBe(true);
+    expect(preparedReplies(french, 'white', lineId(french.chapter.pgn)).get(child.startPly)?.has('Bxc3+')).not.toBe(true);
   });
 
   it('trains declined and accepted King’s Gambits before the Kieseritzky starting position', () => {
@@ -151,7 +146,7 @@ describe('opening courses and continuations', () => {
     const decisions = (ply: number) => lines.filter(l => l.startPly === ply).map(l => l.opponentMove);
     expect(decisions(3)).toEqual(expect.arrayContaining(['d5', 'Bc5']));
     expect(decisions(5)).toEqual(expect.arrayContaining(['d6', 'd5', 'Be7', 'Nf6']));
-    for (const lesson of lines.filter(l => l.startPly < 6)) {
+    for (const lesson of lines.filter(l => !l.continuationOf && l.startPly < 6)) {
       const prefix = lineId(lesson.pgn).split('~').slice(0, lesson.startPly + 1);
       expect(prefix).not.toContain('g5');
       expect(lesson.eco).not.toBe(course.eco);
@@ -162,10 +157,15 @@ describe('opening courses and continuations', () => {
   it('mixes three distinct opposing replies and rotates in fresh lines on the next run', () => {
     for (const course of attackingCourses) {
       for (const side of ['white', 'black'] as const) {
-        const eligible = courseStudyLines(course, side).filter(l => l.opponentMove).map(l => lineId(l.pgn));
+        const lines = courseStudyLines(course, side).filter(l => l.opponentMove);
+        const eligible = lines.map(l => lineId(l.pgn));
         const first = mixedReplyIds(course, side, () => 0);
         const next = mixedReplyIds(course, side, id => first.includes(id) ? 1 : 0);
         expect(new Set(first).size).toBe(3);
+        expect(new Set(first.map(id => {
+          const line = lines[eligible.indexOf(id)];
+          return line.continuationOf ?? line.title;
+        })).size).toBe(3);
         expect(new Set(next).size).toBe(3);
         expect([...first, ...next].every(id => eligible.includes(id))).toBe(true);
         expect(new Set([...first, ...next]).size).toBe(Math.min(eligible.length, 6));

@@ -10,6 +10,11 @@ export default defineConfig(({ command }) => ({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: { groups: [{ name: 'opening-followups', test: /courses\/continuations\.json$/ }] },
+      },
+    },
   },
   worker: {
     format: 'es',

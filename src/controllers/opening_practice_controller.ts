@@ -17,7 +17,7 @@ import { createRef, ref } from 'lit-html/directives/ref.js';
 import { bookBranches, buildLibrary, findLines, readPracticeMove, LinePractice, lineId, lineUrl, type BookLine } from '../core/openingPractice.ts';
 import type { OpeningChapter } from '../core/openingCourses.ts';
 import type { AttackingCourse } from '../core/attackingCourses.ts';
-import { courseStudyLines, mixedReplyIds, type CourseStudyLine } from '../core/courseStudy.ts';
+import { courseStudyLines, mixedReplyIds, preparedReplies, type CourseStudyLine } from '../core/courseStudy.ts';
 import { prepareOpponentReply } from '../core/opponentReplies.ts';
 import { findCourses, indexCourses } from '../core/courseSearch.ts';
 import { openPlayOn } from '../core/playOn.ts';
@@ -249,8 +249,16 @@ export default class extends Controller {
     const next = this.nextCourseLine(course);
     const progress = next && this.notebook.get(this.side, lineId(next.pgn));
     const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
-    const earlier = lines.filter(line => line.opponentMove && line.startPly < chapter.startPly);
-    const later = lines.filter(line => line.opponentMove && line.startPly >= chapter.startPly);
+    const core = lines.filter(line => line.opponentMove && !line.continuationOf);
+    const earlier = core.filter(line => line.startPly < chapter.startPly);
+    const later = core.filter(line => line.startPly >= chapter.startPly);
+    const further = new Map<string, CourseStudyLine[]>();
+    for (const line of lines) {
+      if (!line.continuationOf) continue;
+      const group = further.get(line.continuationOf) ?? [];
+      group.push(line);
+      further.set(line.continuationOf, group);
+    }
     document.title = course.name + ' · Opening courses';
     render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Opening courses</a></div>
       <header class="course-overview">
@@ -267,6 +275,10 @@ export default class extends Controller {
       ${this.lineRows([chapter])}
       ${earlier.length ? html`<h2 class="reply-group-heading">Earlier opponent choices</h2>${this.lineRows(earlier)}` : nothing}
       ${later.length ? html`<h2 class="reply-group-heading">Replies in the main variation</h2>${this.lineRows(later)}` : nothing}
+      ${further.size ? html`<h2 class="reply-group-heading">Follow-up practice · ${lines.length - core.length - 1} lines</h2>
+        ${[...further].map(([parent, replies]) => html`<details class="course-followups" ?open=${!!next?.continuationOf && next.continuationOf === parent}>
+          <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
+          ${this.lineRows(replies)}</details>`)}` : nothing}
       <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
       <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
         <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
@@ -328,7 +340,7 @@ export default class extends Controller {
   }
 
   private renderCourses() {
-    const matches = findCourses(this.courseIndex, this.query, this.firstMove);
+    const matches = findCourses(this.courseIndex, this.query, this.firstMove, this.side);
     return html`<div class="course-filters">
       <label>Find a course<input type="search" placeholder="Course, variation, or ECO code" .value=${live(this.query)}
         @input=${(event: Event) => { this.query = (event.currentTarget as HTMLInputElement).value; this.renderShelf(); }}></label>
@@ -338,13 +350,14 @@ export default class extends Controller {
         html`<option value=${san} .selected=${san === this.firstMove}>1. ${san}</option>`)}</select></label>
       <span role="status">${matches.length} ${matches.length === 1 ? 'course' : 'courses'}</span>
     </div>
-    ${matches.length ? html`<div class="course-grid">${matches.map(({ course }) => {
+    ${matches.length ? html`<div class="course-grid">${matches.map(({ course, lesson }) => {
         const lines = courseStudyLines(course, this.side);
         const recalled = lines.filter(line => this.notebook.get(this.side, lineId(line.pgn))?.cleanRuns).length;
         return html`<article class="course-card">
           <a class="course-entry" href=${courseUrl(course, this.side)}>
             ${this.diagram(course)}<div><h3>${course.name}</h3><p>${course.chapter.title}</p></div></a>
-          <div class="course-footer"><a href=${lineUrl(course.chapter.pgn, this.side)} aria-label=${course.name + ' main line'}>Main line</a>
+          <div class="course-footer"><a href=${lineUrl(lesson?.pgn ?? course.chapter.pgn, this.side)}
+            aria-label=${lesson ? 'Study ' + lesson.title : course.name + ' main line'}>${lesson ? 'Study ' + lesson.title : 'Main line'}</a>
             <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small></div></article>`;
       })}</div>` : html`<div class="school-message"><h3>No matching courses</h3>
         <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderShelf();
@@ -538,23 +551,20 @@ export default class extends Controller {
     const turns = p.steps.map((step, i) => ({ san: step.san, ply: i })).filter(item => p.positionAt(item.ply).turn !== this.side);
     const last = p.steps.length;
     if (p.positionAt(last).turn !== this.side && !p.positionAt(last).isEnd()) turns.push({ san: 'After the line', ply: last });
-    const sharedReplies = course.chapter.replies.filter(reply => !this.lesson?.learner || reply.ply <= this.lesson.startPly);
-    const prepared = sharedReplies.filter(reply => reply.ply === ply);
+    const prepared = preparedReplies(course, this.side, p.line.id);
     const main = p.steps[ply]?.san;
     const choices = new Map<string, string>();
     if (main) choices.set(main, this.lesson?.learner ? 'Study line' : 'Main line');
-    for (const reply of prepared) {
-      const san = reply.moves.split(' ')[0];
+    for (const san of prepared.get(ply) ?? []) {
       if (!choices.has(san)) choices.set(san, 'Prepared alternative');
-    }
-    if (this.lesson?.learner && ply === this.lesson.startPly) {
-      choices.set(lineId(course.chapter.pgn).split('~')[ply], 'Main line');
     }
     for (const branch of bookBranches(this.library, p.line, ply, this.side)) {
       if (choices.size >= 3) break;
       if (!choices.has(branch.san)) choices.set(branch.san, 'Book reply');
     }
-    const preparedTurns = new Set(sharedReplies.map(r => r.ply));
+    const preparedTurns = new Set([...prepared].filter(([, choices]) => choices.size > 1).map(([turn]) => turn));
+    const buttons = [...choices].map(([san, label]) => html`<button class="btn" @click=${() => this.studyMove(p, san)}>
+      <strong>${san}</strong><small>${label}</small></button>`);
     const option = (turn: { san: string; ply: number }) => html`<option value=${turn.ply} .selected=${turn.ply === ply}>
       ${moveLabel(turn.ply, turn.san)}</option>`;
     return html`<div class="lesson-content reply-study"><h2 tabindex="-1">Opponent replies</h2>
@@ -566,8 +576,9 @@ export default class extends Controller {
         <optgroup label="Other critical turns">${turns.filter(t => t.ply >= p.startPly && !preparedTurns.has(t.ply)).map(option)}</optgroup>
         <optgroup label="Earlier move order">${turns.filter(t => t.ply < p.startPly && !preparedTurns.has(t.ply)).map(option)}</optgroup></select></label>
       <p>Play any legal ${p.positionAt(ply).turn} move on the board, or study a reply below.</p>
-      <div class="reply-choices">${[...choices].map(([san, label]) => html`<button class="btn" @click=${() => this.studyMove(p, san)}>
-        <strong>${san}</strong><small>${label}</small></button>`)}</div>
+      <div class="reply-choices">${buttons.slice(0, 3)}</div>
+      ${buttons.length > 3 ? html`<details><summary>${buttons.length - 3} more opponent ${buttons.length === 4 ? 'reply' : 'replies'}</summary>
+        <div class="reply-choices">${buttons.slice(3)}</div></details>` : nothing}
       ${this.promotion ? promotionChoices(this.promotion, move => this.studyMove(p, move)) : nothing}
       <button class="text-button" @click=${() => {
         this.setReplyPly(p, undefined);

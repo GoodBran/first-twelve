@@ -5,9 +5,10 @@ import { queenPawnAttacks } from './courses/queenPawnAttacks.ts';
 import type { OpeningChapter } from './openingCourses.ts';
 import type { EcoEntryTuple } from './types.ts';
 import { courseStudyLines } from './courseStudy.ts';
+import continuations from './courses/continuations.json';
 
 export interface OpponentReply {
-  /** Number of main-line half-moves already played before the opponent deviates. */
+  /** Number of half-moves in the parent line before the opponent deviates. */
   ply: number;
   eco?: string;
   moves: string;
@@ -23,11 +24,14 @@ export interface AttackingCourse {
   eco: string;
   variation: string;
   chapter: OpeningChapter & { startPly: number; replies: OpponentReply[] };
+  /** Follow-ups identify their parent by "main" or its defining opponent move, e.g. "3…Bb4". */
+  continuations?: (OpponentReply & { parent: string })[];
 }
 
+const furtherLines: Record<string, NonNullable<AttackingCourse['continuations']>> = continuations;
 export const attackingCourses: AttackingCourse[] = [
   ...kingPawnAttacks, ...centralAttacks, ...queenPawnAttacks, ...counterattacks,
-];
+].map(course => ({ ...course, continuations: furtherLines[course.name] }));
 
 export const attackingLines = attackingCourses.flatMap(course => courseStudyLines(course).map(
   (line): EcoEntryTuple => [line.eco ?? course.eco, course.name + ' · ' + line.title, line.pgn]));
