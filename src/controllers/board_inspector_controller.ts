@@ -5,7 +5,7 @@ import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { makeSan, parseSan } from 'chessops/san';
+import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
 import { makeUci, parseUci } from 'chessops/util';
 import { html, render } from 'lit-html';
@@ -21,6 +21,7 @@ import type {
   ParsedGame,
   VariationReport,
 } from '../core/types.ts';
+import { readPracticeMove } from '../core/openingPractice.ts';
 import { playSound } from '../ui/sound.ts';
 import { store } from '../state/store.ts';
 import { renderEvalChart } from '../templates/evalChart.ts';
@@ -348,11 +349,8 @@ export default class BoardInspectorController extends Controller {
     const parsed = Chess.fromSetup(setup.value);
     if (parsed.isErr) return;
     const pos = parsed.value;
-    let move = parseUci(notation) ?? parseSan(pos, notation);
-    // A board gesture promotes to a queen. Typed notation also supports underpromotion.
-    if (move && 'from' in move && !move.promotion && pos.board.getRole(move.from) === 'pawn'
-      && (move.to < 8 || move.to > 55)) move = { ...move, promotion: 'queen' };
-    if (!move || !pos.isLegal(move)) {
+    const move = readPracticeMove(pos, notation);
+    if (!move) {
       render(html`Enter a legal move in this position.`, this.drillFeedbackTarget);
       this.drillInputTarget.focus();
       return;

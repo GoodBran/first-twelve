@@ -23,7 +23,7 @@
     <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   </head>
-  <body data-controller="import analysis theme sound" data-sound-volume-value="0.32">
+  <body data-controller="import analysis theme sound opening-practice" data-sound-volume-value="0.32">
     <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-grid" viewBox="0 0 24 24">
@@ -238,16 +238,21 @@
               <p class="import-status" role="status" data-import-target="statusText"></p>
             </section>
           </div>
-          <button
-            type="button"
-            class="sample-button"
-            data-action="import#loadSampleGames"
-            data-import-target="busyButton"
-          >
-            <span class="play-disc"
-              ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg></span
-            >Try sample games
-          </button>
+          <div class="landing-actions">
+            <button type="button" class="btn secondary" data-action="opening-practice#open">
+              <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Learn an opening
+            </button>
+            <button
+              type="button"
+              class="sample-button"
+              data-action="import#loadSampleGames"
+              data-import-target="busyButton"
+            >
+              <span class="play-disc"
+                ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg></span
+              >Try sample games
+            </button>
+          </div>
         </div>
 
         <section class="study-card" data-controller="preview" aria-labelledby="preview-title">
@@ -310,9 +315,14 @@
             <h1 id="review-title" tabindex="-1">Opening review</h1>
             <p data-import-target="loadedSummary"></p>
           </div>
-          <button type="button" class="btn secondary" data-action="import#openImportDialog">
-            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Import games
-          </button>
+          <div class="workspace-actions">
+            <button type="button" class="btn secondary" data-action="opening-practice#open">
+              <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Learn an opening
+            </button>
+            <button type="button" class="btn secondary" data-action="import#openImportDialog">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Import games
+            </button>
+          </div>
         </div>
         <div class="engine-panel" data-analysis-target="bar" hidden>
           <div class="engine-top">
@@ -605,6 +615,21 @@
         </div>
       </section>
     </main>
+    <dialog
+      class="modal trainer-dialog"
+      data-opening-practice-target="dialog"
+      aria-labelledby="opening-practice-title"
+      closedby="any"
+      data-action="close->opening-practice#afterClose"
+    >
+      <header>
+        <h2 id="opening-practice-title" tabindex="-1" data-opening-practice-target="title">Learn an opening</h2>
+        <button type="button" class="icon-button" data-action="opening-practice#close" aria-label="Close opening practice">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </header>
+      <div data-opening-practice-target="view"></div>
+    </dialog>
     <footer class="shell page-footer">
       <span
         ><svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>Analysis stays on your

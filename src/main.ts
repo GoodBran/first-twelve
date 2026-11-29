@@ -14,6 +14,7 @@ import TreeViewController from './controllers/rb/tree_view_controller.js';
 import AnalysisController from './controllers/analysis_controller.ts';
 import BoardInspectorController from './controllers/board_inspector_controller.ts';
 import DashboardController from './controllers/dashboard_controller.ts';
+import OpeningPracticeController from './controllers/opening_practice_controller.ts';
 import ImportController from './controllers/import_controller.ts';
 import ThemeController from './controllers/theme_controller.ts';
 import { store, type ToastDetail } from './state/store.ts';
@@ -30,6 +31,7 @@ app.register('toast', ToastController);
 app.register('tooltip', TooltipController);
 
 // Register chess study controllers
+app.register('opening-practice', OpeningPracticeController);
 app.register('theme', ThemeController);
 app.register('import', ImportController);
 app.register('analysis', AnalysisController);

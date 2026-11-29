@@ -4,6 +4,7 @@ A **100% frontend, zero-backend** web application that analyzes Chess.com monthl
 
 ## Key Features
 
+- **Learn an opening.** Choose a starter line or search the full opening library. Play either side with guided moves, then repeat from memory with optional hints. You can start before importing any games.
 - **Dual Ingestion (Zero Backend):** Drag-and-drop one or more `.pgn` files downloaded from `https://api.chess.com/pub/player/USERNAME/games/YYYY/MM/pgn`, paste raw PGN text, or fetch monthly archives directly from Chess.com's CORS-enabled Public API.
 - **Ultra-Specific Variation Identification:** Matches board EPDs against 3,865 Lichess CC0 opening lines so transpositions resolve cleanly down to exact sub-variations (e.g., *King's Gambit Accepted: Fischer Defense (C34)* vs. *MacLeod Defense (C34)*, or *French Defense: Advance Variation, Euwe Variation (C02)*).
 - **True Opening Evaluation (Not Just Win Rate):** Evaluates Moves 2–12 across a parallel pool of single-threaded Stockfish WASM Web Workers (no `SharedArrayBuffer` / `COOP` / `COEP` headers required!), ranking variations by Win% lost in the opening phase and clustering recurring mistakes by exact board FEN.
