@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
+import { stepKey } from '../ui/keyboard.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -68,7 +69,7 @@ export default class extends Controller {
   connect() {
     window.addEventListener('hashchange', this.route);
     window.addEventListener('storage', this.storageChanged);
-    this.viewTarget.addEventListener('keydown', this.keydown);
+    window.addEventListener('keydown', this.keydown);
     void this.route();
   }
 
@@ -76,7 +77,7 @@ export default class extends Controller {
     this.routeVersion++;
     window.removeEventListener('hashchange', this.route);
     window.removeEventListener('storage', this.storageChanged);
-    this.viewTarget.removeEventListener('keydown', this.keydown);
+    window.removeEventListener('keydown', this.keydown);
     this.releaseBoard();
   }
 
@@ -355,10 +356,12 @@ export default class extends Controller {
   }
 
   private keydown = (event: KeyboardEvent) => {
-    if (document.body.classList.contains('playing-on') || !this.practice || this.mode !== 'study' || event.altKey || event.metaKey || event.ctrlKey ||
-        (event.target as HTMLElement).closest('input,select,textarea')) return;
-    const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (delta) { event.preventDefault(); this.seek(this.practice.ply + delta); }
+    if (!this.practice || this.mode !== 'study') return;
+    const delta = stepKey(event, this.viewTarget);
+    if (!delta) return;
+    event.preventDefault();
+    const ply = this.practice.ply + delta;
+    if (ply >= 0 && ply <= this.practice.steps.length) this.seek(ply);
   };
 
   private attempt(notation: string) {

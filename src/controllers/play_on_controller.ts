@@ -209,13 +209,15 @@ export default class extends Controller<HTMLElement> {
 
         </aside></div>`, this.element);
     const config = { fen: line.frame.fen, orientation: positionAt(source.fen).turn, turnColor: pos.turn, check: pos.isCheck(), lastMove: line.frame.squares,
-      drawable: { enabled: false, autoShapes: tip?.squares ? [{ orig: tip.squares[0], dest: tip.squares[1], brush: 'green' }] : [] },
+      drawable: { enabled: true, autoShapes: tip?.squares ? [{ orig: tip.squares[0], dest: tip.squares[1], brush: 'green' }] : [] },
       movable: { free: false, color: playable ? pos.turn : undefined, dests: playable ? chessgroundDests(pos) : new Map(),
         events: { after: (from: string, to: string) => this.boardMove(from + to) } } };
     if (this.board && this.boardFen === line.frame.fen && this.boardPlayable === playable) {
       this.board.setAutoShapes(config.drawable.autoShapes);
       return;
     }
+    // Right-click arrows belong to the position they were drawn on.
+    if (this.board && this.boardFen !== line.frame.fen) this.board.setShapes([]);
     this.boardFen = line.frame.fen;
     this.boardPlayable = playable;
     if (this.board) { this.board.cancelMove(); this.board.set(config); }

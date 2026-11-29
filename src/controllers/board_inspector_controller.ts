@@ -1,5 +1,6 @@
 import { Controller } from '@hotwired/stimulus';
 import { playableBoard } from '../ui/playableBoard.ts';
+import { stepKey } from '../ui/keyboard.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api as ChessgroundApi } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -267,22 +268,16 @@ export default class BoardInspectorController extends Controller {
   }
 
   private handleKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-      document.querySelector('dialog[open]') || !this.element.contains(event.target as Node)) return;
-    const tag = (event.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (this.comparing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const delta = stepKey(event, this.element);
+    if (!delta) return;
+    event.preventDefault();
+    if (this.comparing) {
       const buttons = Array.from(this.compareStepsTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
       const step = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
-      event.preventDefault();
-      buttons[step + (event.key === 'ArrowLeft' ? -1 : 1)]?.click();
-      return;
-    }
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
+      buttons[step + delta]?.click();
+    } else if (delta < 0) {
       this.prevMove();
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
+    } else {
       this.nextMove();
     }
   }

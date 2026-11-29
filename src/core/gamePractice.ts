@@ -15,6 +15,8 @@ export interface PracticePosition {
   source: string;
   fen: string;
   lastSan: string;
+  /** The opponent's previous move, highlighted when the position appears. */
+  lastMove?: [SquareName, SquareName];
   gameLine: string[];
   betterLine: string[];
   beforeChance: number;
@@ -92,11 +94,13 @@ function engineLine(evaluation: PositionEval): string[] {
   return evaluation.pvUci[0] === evaluation.bestMoveUci ? evaluation.pvUci.slice(0, 4) : [evaluation.bestMoveUci];
 }
 
-export function turningPoint(game: ParsedGame, player: string, evaluations: Map<string, PositionEval>): PracticePosition | undefined {
+const turningLoss = 10;
+
+/** The player's costliest decisions in a game, in the order they were played. */
+export function turningPoints(game: ParsedGame, player: string, evaluations: Map<string, PositionEval>, limit = 3): PracticePosition[] {
   const side = getUserColor(game, player);
-  if (!side) return;
-  let greatestLoss = 10;
-  let lesson: PracticePosition | undefined;
+  if (!side) return [];
+  const found: (PracticePosition & { loss: number; ply: number })[] = [];
   for (const [index, move] of game.moves.entries()) {
     if (move.color !== side) continue;
     const before = evaluations.get(move.epdBefore);
@@ -105,20 +109,28 @@ export function turningPoint(game: ParsedGame, player: string, evaluations: Map<
     const beforeChance = playerChance(before, side);
     const afterChance = playerChance(after, side);
     const loss = beforeChance - afterChance;
-    if (loss < greatestLoss || (loss === greatestLoss && lesson)) continue;
+    if (loss < turningLoss) continue;
     const pos = positionAt(move.fenBefore);
     if (!readPracticeMove(pos, before.bestMoveUci) || sameMove(pos, move.uci, before.bestMoveUci)) continue;
-    greatestLoss = loss;
     const opponent = side === 'white' ? game.black : game.white;
-    lesson = {
+    const previous = game.moves[index - 1];
+    const lastMove = previous && replay(previous.fenBefore, [previous.uci])[1]?.squares;
+    found.push({
       id: JSON.stringify([player.toLowerCase(), game.id, move.ply]),
-      player, gameId: game.id, source: [player + ' vs ' + opponent, game.date].filter(Boolean).join(' · '),
-      fen: move.fenBefore, lastSan: game.moves[index - 1]?.san ?? '',
+      player, gameId: game.id,
+      source: ['Move ' + Math.ceil(move.ply / 2), 'vs ' + opponent, game.date].filter(Boolean).join(' · '),
+      fen: move.fenBefore, lastSan: previous?.san ?? '', ...(lastMove ? { lastMove } : {}),
       gameLine: [move.uci, ...engineLine(after).slice(0, 3)], betterLine: engineLine(before),
-      beforeChance, afterChance, depth: Math.min(before.depth, after.depth),
-    };
+      beforeChance, afterChance, depth: Math.min(before.depth, after.depth), loss, ply: move.ply,
+    });
   }
-  return lesson;
+  // Keep the earliest of equal losses, then replay the chosen moments in game order.
+  return found.toSorted((a, b) => b.loss - a.loss || a.ply - b.ply).slice(0, limit)
+    .sort((a, b) => a.ply - b.ply).map(({ loss: _loss, ply: _ply, ...lesson }) => lesson);
+}
+
+export function turningPoint(game: ParsedGame, player: string, evaluations: Map<string, PositionEval>): PracticePosition | undefined {
+  return turningPoints(game, player, evaluations, 1)[0];
 }
 
 // Stop at the last legal move if a cached engine line is shorter or stale.
@@ -168,16 +180,16 @@ export type PracticeHabit = keyof typeof practiceHabits;
 export type SavedReview = { lesson: PracticePosition; habit: PracticeHabit | ''; note: string };
 
 export function addReview(reviews: SavedReview[], review: SavedReview): SavedReview[] {
-  // Count a game only once for each player, even if re-analysis selects a different move.
-  const otherGames = reviews.filter(item => item.lesson.gameId !== review.lesson.gameId ||
-    item.lesson.player.toLowerCase() !== review.lesson.player.toLowerCase());
-  return [review, ...otherGames].slice(0, 60);
+  // A game can hold several saved positions. Saving one again replaces the earlier note.
+  return [review, ...reviews.filter(item => item.lesson.id !== review.lesson.id)].slice(0, 60);
 }
 
 export function repeatedHabit(reviews: SavedReview[], player: string) {
+  // Count each game once per habit, so several positions from one game don't make a pattern.
   const personal = reviews.filter(item => item.lesson.player.toLowerCase() === player.toLowerCase() && item.habit);
-  const counts = new Map<PracticeHabit, number>();
-  for (const { habit } of personal) if (habit) counts.set(habit, (counts.get(habit) ?? 0) + 1);
-  const top = [...counts].sort((a, b) => b[1] - a[1])[0];
-  if (top && top[1] >= 2) return { ...practiceHabits[top[0]], count: top[1], total: personal.length };
+  const games = new Map<PracticeHabit, Set<string>>();
+  for (const { habit, lesson } of personal) if (habit) games.set(habit, (games.get(habit) ?? new Set()).add(lesson.gameId));
+  const top = [...games].sort((a, b) => b[1].size - a[1].size)[0];
+  const total = new Set(personal.map(item => item.lesson.gameId)).size;
+  if (top && top[1].size >= 2) return { ...practiceHabits[top[0]], count: top[1].size, total };
 }

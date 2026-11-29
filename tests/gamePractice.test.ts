@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addReview, example, playerChance, positionAt, practiceEpds, recentPracticeGames, repeatedHabit, replay, sameMove, turningPoint, type SavedReview } from '../src/core/gamePractice.ts';
+import { makeUci } from 'chessops/util';
+import { addReview, example, playerChance, positionAt, practiceEpds, recentPracticeGames, repeatedHabit, replay, sameMove, turningPoint, turningPoints, type SavedReview } from '../src/core/gamePractice.ts';
 import { parseChessComPgn } from '../src/core/pgnParser.ts';
 import type { PositionEval } from '../src/core/types.ts';
 
@@ -51,14 +52,38 @@ describe('full-game practice', () => {
     expect(sameMove(positionAt('4k3/8/8/8/8/8/8/4K2R w K - 0 1'), 'e1h1', 'e1g1')).toBe(true);
   });
 
-  it('counts a self-reported habit once per game and only for that player', () => {
-    const a: SavedReview = { lesson: { ...example, gameId: 'a', player: 'Me' }, habit: 'threat', note: '' };
-    const b = { ...a, lesson: { ...a.lesson, gameId: 'b' } };
-    let reviews = addReview([b], a);
-    reviews = addReview(reviews, { ...a, lesson: { ...a.lesson, id: 'another-position' } });
-    reviews = addReview(reviews, { ...a, lesson: { ...a.lesson, player: 'Someone' } });
+  it('keeps several positions per game but counts a self-reported habit once per game and player', () => {
+    const review = (id: string, gameId: string, habit: SavedReview['habit'] = 'threat', player = 'Me'): SavedReview =>
+      ({ lesson: { ...example, id, gameId, player }, habit, note: '' });
+    let reviews = addReview([review('a1', 'a')], review('a2', 'a'));
+    expect(reviews).toHaveLength(2);
+    expect(repeatedHabit(reviews, 'Me')).toBeUndefined();
+    reviews = addReview(reviews, review('b1', 'b'));
+    reviews = addReview(reviews, review('s1', 'c', 'threat', 'Someone'));
     expect(repeatedHabit(reviews, 'ME')).toMatchObject({ count: 2, total: 2 });
     expect(repeatedHabit(reviews, 'Someone')).toBeUndefined();
-    expect(repeatedHabit(addReview(reviews, { ...a, habit: 'time' }), 'Me')).toBeUndefined();
+    reviews = addReview(addReview(reviews, review('a1', 'a', 'time')), review('a2', 'a', 'time'));
+    expect(reviews).toHaveLength(4);
+    expect(repeatedHabit(reviews, 'Me')).toBeUndefined();
+  });
+
+  it('offers up to three turning points per game, in the order they were played', () => {
+    const [game] = parseChessComPgn(pgn, {}).games;
+    const moves = game.moves.filter(move => move.color === 'black');
+    const evals = new Map<string, PositionEval>();
+    // Losses of 30, 12, 40 and 20 points on four Black moves. Each best move differs from the game move.
+    [[moves[3], -300], [moves[5], -60], [moves[7], -600], [moves[9], -150]].forEach(([move, after]) => {
+      const m = move as typeof moves[number];
+      const pos = positionAt(m.fenBefore);
+      const alt = [...pos.allDests()].flatMap(([from, tos]) => [...tos].map(to => ({ from, to })))
+        .map(mv => makeUci(mv)).find(uci => !sameMove(pos, uci, m.uci))!;
+      evals.set(m.epdBefore, evaluation(m.epdBefore, 0, alt));
+      evals.set(m.epdAfter, evaluation(m.epdAfter, -(after as number)));
+    });
+    const found = turningPoints(game, 'Student', evals);
+    expect(found.map(lesson => lesson.fen)).toEqual([moves[3], moves[7], moves[9]].map(m => m.fenBefore));
+    expect(found[0].source).toContain('Move ' + Math.ceil(moves[3].ply / 2));
+    expect(found[0].lastMove).toEqual(replay(game.moves[moves[3].ply - 2].fenBefore, [game.moves[moves[3].ply - 2].uci])[1].squares);
+    expect(turningPoint(game, 'Student', evals)?.fen).toBe(moves[7].fenBefore);
   });
 });

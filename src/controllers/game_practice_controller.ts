@@ -1,5 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { playableBoard } from '../ui/playableBoard.ts';
+import { stepKey } from '../ui/keyboard.ts';
+import { replyPauseMs } from '../ui/boardMotion.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import { chessgroundDests } from 'chessops/compat';
@@ -8,7 +10,7 @@ import { makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import { html, nothing, render } from 'lit-html';
 import { createRef, ref } from 'lit-html/directives/ref.js';
-import { addReview, challengeChoices, quickChallenges, explainAlternative, playerChance, practiceHabits, repeatedHabit, positionAt, practiceEpds, recentPracticeGames, replay, sameMove, turningPoint, type PracticeHabit, type PracticePosition, type SavedReview } from '../core/gamePractice.ts';
+import { addReview, challengeChoices, quickChallenges, explainAlternative, playerChance, practiceHabits, repeatedHabit, positionAt, practiceEpds, recentPracticeGames, replay, sameMove, turningPoints, type PracticeHabit, type PracticePosition, type SavedReview } from '../core/gamePractice.ts';
 import { openPlayOn } from '../core/playOn.ts';
 import { readPracticeMove } from '../core/openingPractice.ts';
 import type { ParsedGame } from '../core/types.ts';
@@ -46,7 +48,7 @@ export default class extends Controller {
   declare readonly journalTargets: HTMLElement[];
 
   private games: ParsedGame[] = [];
-  private scans: { game: ParsedGame; epds: string[]; lesson?: PracticePosition; ready: boolean }[] = [];
+  private scans: { game: ParsedGame; epds: string[]; lessons: PracticePosition[]; ready: boolean }[] = [];
   private player = '';
   private scanDepth = 0;
   private reviews = readReviews();
@@ -63,6 +65,10 @@ export default class extends Controller {
   private feedback = '';
   private roundSolved = false;
   private revealed = false;
+  /** A wrong first try: the reply is shown, the solution stays hidden until asked for. */
+  private missed = false;
+  private showChoices = false;
+  private replyTimer?: number;
   private branch: Branch = 'better';
   private step = 0;
   private candidate: string[] = [];
@@ -73,6 +79,7 @@ export default class extends Controller {
   private noteInput = createRef<HTMLInputElement>();
 
   connect(): void {
+    window.addEventListener('keydown', this.keydown);
     store.addEventListener('games:changed', this.reset);
     store.addEventListener('filters:changed', this.onFilters);
     store.addEventListener('analysis:status', this.refresh);
@@ -81,6 +88,7 @@ export default class extends Controller {
   }
 
   disconnect(): void {
+    window.removeEventListener('keydown', this.keydown);
     store.removeEventListener('games:changed', this.reset);
     store.removeEventListener('filters:changed', this.onFilters);
     store.removeEventListener('analysis:status', this.refresh);
@@ -89,10 +97,36 @@ export default class extends Controller {
   }
 
   private disposeBoard() {
+    window.clearTimeout(this.replyTimer);
     this.worker?.terminate();
     this.worker = undefined;
     this.board?.destroy();
     this.board = undefined;
+  }
+
+  // After an attempt, the arrows replay the line on the board.
+  private keydown = (event: KeyboardEvent) => {
+    const mount = this.boardMount.value;
+    if (!this.lesson || !this.revealed || this.finished || !mount?.isConnected) return;
+    const delta = stepKey(event, mount.closest('.practice-lesson') as HTMLElement);
+    const frames = this.frames(this.branch);
+    const step = this.step + delta;
+    if (!delta || step < 0 || step >= frames.length) return;
+    event.preventDefault();
+    this.showStep(step);
+  };
+
+  private frames(branch: Branch) {
+    const lesson = this.lesson!;
+    return replay(lesson.fen, branch === 'game' ? lesson.gameLine : branch === 'better' ? lesson.betterLine : this.candidate);
+  }
+
+  private showStep(step: number) {
+    window.clearTimeout(this.replyTimer);
+    this.step = step;
+    this.updateBoard();
+    const san = this.frames(this.branch)[step]?.san;
+    if (step && san) playBoardMove(san);
   }
 
   private onFilters = () => {
@@ -106,7 +140,7 @@ export default class extends Controller {
     this.player = store.playerName;
     this.scanDepth = store.analysisDepth;
     this.games = recentPracticeGames(store.games, this.player);
-    this.scans = this.games.map(game => ({ game, epds: practiceEpds(game, this.player), ready: false }));
+    this.scans = this.games.map(game => ({ game, epds: practiceEpds(game, this.player), lessons: [], ready: false }));
     this.selection = '';
     this.savedActive = this.quickSet = false;
     this.lesson = undefined;
@@ -172,10 +206,10 @@ export default class extends Controller {
       checked += count;
       if (scan.ready || count !== scan.epds.length) continue;
       scan.ready = true;
-      scan.lesson = turningPoint(scan.game, this.player, store.evalMap);
+      scan.lessons = turningPoints(scan.game, this.player, store.evalMap);
     }
     const ready = this.scans.filter(scan => scan.ready).length;
-    const lessons = this.scans.flatMap(scan => scan.lesson ?? []);
+    const lessons = this.scans.flatMap(scan => scan.lessons);
     const countLabel = this.games.length === 1 ? '1 game' : this.games.length + ' recent games';
     const complete = ready === this.games.length;
     this.summaryTarget.textContent = this.player + ' · ' + countLabel + ' · ' +
@@ -259,7 +293,8 @@ export default class extends Controller {
     this.lesson = lesson;
     this.feedback = '';
     this.saveStatus = '';
-    this.revealed = this.roundSolved = false;
+    window.clearTimeout(this.replyTimer);
+    this.revealed = this.roundSolved = this.missed = this.showChoices = false;
     this.branch = 'better';
     this.step = 0;
     this.candidate = [];
@@ -334,8 +369,24 @@ export default class extends Controller {
     this.candidateGrade = qualityFromLoss(lesson.beforeChance - chance);
     if (!this.results.has(lesson.id)) this.results.set(lesson.id, this.roundSolved);
     this.revealed = true;
+    this.missed = !this.roundSolved;
     this.step = 1;
     this.updateBoard();
+    // Let the move land, then show the reply that punishes it.
+    if (this.missed && this.frames(this.branch).length > 2) {
+      this.replyTimer = window.setTimeout(() => {
+        if (this.lesson === lesson && this.missed && this.step === 1) this.showStep(2);
+      }, replyPauseMs);
+    }
+  }
+
+  private showSolution() {
+    window.clearTimeout(this.replyTimer);
+    const better = this.frames('better');
+    this.missed = false;
+    this.feedback = better[1] ? 'Stockfish’s choice was ' + better[1].san + '.' : this.feedback;
+    this.branch = 'better';
+    this.showStep(Math.min(1, better.length - 1));
   }
 
   private save() {
@@ -357,7 +408,7 @@ export default class extends Controller {
 
   private get deck() {
     if (this.savedActive) return this.lesson ? [this.lesson] : [];
-    return this.games.length && !this.quickSet ? this.scans.flatMap(scan => scan.lesson ?? []) : quickChallenges;
+    return this.games.length && !this.quickSet ? this.scans.flatMap(scan => scan.lessons) : quickChallenges;
   }
 
   private nextRound() {
@@ -422,6 +473,13 @@ export default class extends Controller {
       lesson.gameId === 'example' ? 'Both kings are boxed in by their own pawns. Taking a7 gives Black time for …Rc1#. Re8# reaches the opposite back rank first.' :
       reply ? game[1].notation + ' allows ' + reply.notation + (reply.detail ? ', which ' + reply.detail : '') + '.' :
       'Compare ' + game[1].notation + ' with ' + better[1].notation + '.';
+    const opponentMove = lesson.lastSan && !isExample ? (original.turn === 'white'
+      ? original.fullmoves - 1 + '… ' : original.fullmoves + '. ') + lesson.lastSan : '';
+    const task = isExample ? 'Find your move' : lesson.beforeChance >= 70 ? 'Find the move that keeps your advantage'
+      : lesson.beforeChance >= 35 ? 'Find the strongest move' : 'Find the best defense';
+    const punish = this.missed && this.step >= 2 ? frames[2] : undefined;
+    const verdict = !this.roundSolved ? 'See the idea' : this.results.get(lesson.id) ? 'Found it!' : 'Found it on a retry';
+    const choices = isExample || this.showChoices;
     render(html`<article class="practice-lesson">
       <header><div><p class="study-label">${subhead}</p><h2>${isExample ? lesson.source : boardTitle}</h2></div>
         <div class="round-counter"><span>Round ${round || 1} / ${deck.length}</span><div class="round-pips" aria-hidden="true">${deck.map(item =>
@@ -433,8 +491,14 @@ export default class extends Controller {
         <div class="practice-instructions">
           <p class="turn-chip"><i class=${pos.turn}></i>${this.revealed ? frame.notation || 'Starting position' : isExample ? side + ' to move' : lesson.source}
             ${qualityBadge(grades[this.step], true)}</p>
-          ${this.revealed ? html`
-            <h3 class="round-verdict">${this.roundSolved ? 'Found it!' : 'See the idea'}</h3>
+          ${this.revealed && this.missed ? html`
+            <h3 class="round-verdict">Not quite</h3>
+            <p role="status" class="practice-feedback">${punish ? punish.notation + (punish.detail ? ' ' + punish.detail : '') + '.' : this.feedback}</p>
+            <p>${punish ? frames[1].san + ' gives your opponent this reply. Find a stronger move.' : ''}</p>
+            <div class="lesson-actions"><button class="btn primary" @click=${() => this.start(lesson)}>Try again</button>
+              <button class="btn" @click=${() => this.showSolution()}>Show solution</button></div>
+          ` : this.revealed ? html`
+            <h3 class="round-verdict">${verdict}</h3>
             <p role="status" class="practice-feedback">${this.feedback}</p>
             <p>${explain} ${!isExample ? explainAlternative(lesson) : nothing}</p>
             <div class="lesson-actions"><button class="btn primary" @click=${() => this.nextRound()}>${deck.some(item => !this.results.has(item.id)) ? 'Next challenge →' : 'See results'}</button>
@@ -443,14 +507,12 @@ export default class extends Controller {
             <div class="practice-branches" role="group" aria-label="Line to replay">
               ${(['game', 'better', ...(this.candidate.length ? ['candidate'] : [])] as Branch[]).map(key =>
                 html`<button class="btn small" aria-pressed=${this.branch === key} @click=${() => {
-                  this.branch = key; this.step = Math.min(2, lines[key].length - 1); this.updateBoard();
+                  this.branch = key; this.showStep(Math.min(2, lines[key].length - 1));
                 }}>${key === 'game' ? 'Game move' : key === 'better' ? 'Better line' : 'Your try'} · ${lines[key][1]?.san}</button>`)}
             </div>
-            <p class="minor">${this.branch === 'game' ? 'Game move followed by the strongest reply found.' : this.branch === 'better' ? 'Stockfish continuation' : 'Analysis of your move'}</p>
+            <p class="minor">${this.branch === 'game' ? 'Game move followed by the strongest reply found.' : this.branch === 'better' ? 'Stockfish continuation' : 'Analysis of your move'} · Use ← → to step</p>
             <div class="practice-line" role="group" aria-label="Replay moves">
-              ${frames.map((f, i) => html`<button aria-pressed=${i === this.step} @click=${() => {
-                this.step = i; this.updateBoard(); if (i) playBoardMove(f.san);
-              }}>${f.notation || 'Start'} ${qualityBadge(grades[i])}</button>`)}
+              ${frames.map((f, i) => html`<button aria-pressed=${i === this.step} @click=${() => this.showStep(i)}>${f.notation || 'Start'} ${qualityBadge(grades[i])}</button>`)}
             </div>
             <div class="practice-reflection">
               <label>What did you miss?
@@ -469,24 +531,27 @@ export default class extends Controller {
               <p role="status" class="minor">${this.saveStatus}</p>
               ${pattern ? html`<p class="practice-pattern">You marked “${pattern.label}” in ${pattern.count} of ${pattern.total} tagged games as ${lesson.player}.</p>` : nothing}
             </div></div></details>
-          ` : html`<h3>${this.promotion ? 'Promote to which piece?' : 'Find your move'}</h3>
-            <p>${this.promotion ? 'Choose the piece for your pawn.' : 'Move a piece on the board or pick a move below.'}</p>
-            ${this.promotion ? promotionChoices(this.promotion, move => { this.promotion = ''; void this.attempt(move); }) : html`
+          ` : html`<h3>${this.promotion ? 'Promote to which piece?' : task}</h3>
+            <p>${this.promotion ? 'Choose the piece for your pawn.' : html`${opponentMove ? html`Your opponent just played <b class="san">${opponentMove}</b>. ` : nothing}${
+              choices ? 'Move a piece on the board or pick a move below.' : 'Move a piece on the board.'}`}</p>
+            ${this.promotion ? promotionChoices(this.promotion, move => { this.promotion = ''; void this.attempt(move); }) : choices ? html`
               <div class="candidate-moves" role="group" aria-label="Candidate moves">${challengeChoices(lesson).map(choice => html`
-                <button class="candidate" ?disabled=${!!this.worker} @click=${() => void this.attempt(choice)}>${choice}</button>`)}</div>`}
+                <button class="candidate" ?disabled=${!!this.worker} @click=${() => void this.attempt(choice)}>${choice}</button>`)}</div>` : nothing}
             <p role="status" class="practice-feedback">${this.feedback}</p>
-            <div class="practice-actions"><button class="text-button" ?disabled=${!!this.worker} @click=${() => {
+            <div class="practice-actions">${!choices && !this.promotion ? html`<button class="text-button" ?disabled=${!!this.worker} @click=${() => {
+              this.showChoices = true; this.updateBoard();
+            }}>Show candidate moves</button>` : nothing}<button class="text-button" ?disabled=${!!this.worker} @click=${() => {
               if (!this.results.has(lesson.id)) this.results.set(lesson.id, false);
-              this.feedback = 'The game continuation is on the board.';
-              this.revealed = true; this.branch = 'game'; this.step = Math.min(2, game.length - 1); this.updateBoard();
-            }}>Reveal answer</button></div>
+              this.revealed = true; this.showSolution();
+            }}>Show solution</button></div>
           `}
         </div>
       </div>
     </article>`, this.games.length ? this.sessionTarget : this.homeTarget);
 
     const config = {
-      fen: frame.fen, orientation: original.turn, turnColor: pos.turn, check: pos.isCheck(), lastMove: frame.squares,
+      fen: frame.fen, orientation: original.turn, turnColor: pos.turn, check: pos.isCheck(),
+      lastMove: frame.squares ?? (this.step ? undefined : lesson.lastMove),
       movable: { free: false, color: interactive ? original.turn : undefined,
         dests: interactive ? chessgroundDests(pos) : new Map(), events: { after: (from: string, to: string) => {
           const move = readPracticeMove(pos, from + to);
@@ -494,8 +559,10 @@ export default class extends Controller {
           else { this.promotion = ''; void this.attempt(from + to); }
         } } },
     };
+    // Right-click arrows help calculate a position. Clear them when the position changes.
+    if (this.board && this.board.getFen() !== frame.fen.split(' ')[0]) this.board.setShapes([]);
     if (this.board) { this.board.cancelMove(); this.board.set(config); }
     else this.board = playableBoard(this.boardMount.value!, { ...config, coordinates: true,
-      drawable: { enabled: false }, premovable: { enabled: false } });
+      drawable: { enabled: true }, premovable: { enabled: false } });
   }
 }

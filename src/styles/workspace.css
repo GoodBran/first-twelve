@@ -30,7 +30,7 @@
 .move-assessment { padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--wash); }
 .analysis-history { border-top: 1px solid var(--line); padding-top: 12px; }
 .decision-note + .btn { margin-top: 12px; }
-.round-counter { min-width: 9ch; color: #e0ebd9; }
+.round-counter { min-width: 9ch; color: #e0ebd9; white-space: nowrap; flex: none; }
 .round-pips { gap: 4px; margin-top: 6px; }
 .round-pips i { flex: 1; height: 4px; background: #668074; border-radius: 5px; }
 .round-pips .done { background: #a7cf94; }
@@ -40,6 +40,8 @@
 .turn-chip .white { background: #fffdf1; }
 .turn-chip .black { background: #29382e; }
 .candidate-moves { display: flex; flex-wrap: wrap; gap: 6px; }
+.practice-instructions .practice-actions { column-gap: 18px; }
+.practice-instructions .san { font-family: var(--mono); font-weight: 650; }
 .candidate { border: 1px solid var(--line); border-bottom-width: 3px; background: var(--wash); border-radius: 7px; padding: 8px 12px; min-height: 40px; font: 650 1.02rem/1.1 var(--mono); }
 .candidate:enabled:hover, .candidate:focus-visible { background: var(--active); border-color: var(--accent); }
 .candidate:active { transform: translateY(1px); }

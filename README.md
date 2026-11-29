@@ -4,7 +4,7 @@ A **100% frontend, zero-backend** web application that analyzes Chess.com monthl
 
 ## Key Features
 
-- **Practice from your games.** Stockfish checks every decision in up to three recent games and offers one turning point per game. Try your move, replay the opponent’s reply, and save a position with a reminder for your next game. Saved practice counts recurring habits you identify across different games.
+- **Practice from your games.** Stockfish checks every decision in up to three recent games and offers up to three turning points per game. Each position shows your opponent’s last move. A miss plays the reply that punishes it, then lets you try again before showing the solution. Save a position with a reminder for your next game. Saved practice counts recurring habits you identify across different games.
 
 - **Learn an opening.** Explore 52 courses with 278 lessons. Find a course or variation by name, ECO code, or first move. Jump to annotated positions, explain the plan at the end of a line, and practice either side from memory. Each color has a local repertoire with resumable lessons and reviews scheduled after unaided tests.
 - **Dual Ingestion (Zero Backend):** Drag-and-drop one or more `.pgn` files downloaded from `https://api.chess.com/pub/player/USERNAME/games/YYYY/MM/pgn`, paste raw PGN text, or fetch monthly archives directly from Chess.com's CORS-enabled Public API.
