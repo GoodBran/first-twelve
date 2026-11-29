@@ -87,7 +87,7 @@ body:not(.school-open) .school-exit, .playing-on .school-exit { display: none; }
 }
 .btn, .candidate, .school-score button, .practice-line button, .school-colors, .school-colors a,
 .lesson-modes button, .course-card, .course-entry, .lesson-panel, .analysis-coach, .practice-lesson,
-.practice-empty, .round-finish, .modal, .import-card, .dropzone, .lesson-board, .analysis-board, .cg-wrap {
+.practice-empty, .round-finish, .modal, .dropzone, .lesson-board, .analysis-board, .cg-wrap {
   border-radius: 2px;
 }
 .desk-open .desk-menu { margin-inline-start: 0; }
@@ -213,7 +213,7 @@ body.training-open .page-footer { width: min(100%, 1660px); padding-inline: var(
 .broadcast-bar span, .featured-footer span { font: 600 .78rem/1.3 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
 .featured-layout { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
 .featured-stage { background: #1c203a; display: grid; place-items: center; padding: clamp(14px, 2.3vw, 32px); }
-.featured-diagram { position: relative; width: min(100%, max(230px, calc(100dvh - 245px))); aspect-ratio: 1; }
+.featured-diagram { position: relative; aspect-ratio: 1; }
 .featured-coach { align-self: center; padding: clamp(20px, 3.2vw, 48px); min-width: 0; }
 .featured-coach h1 { font: 900 clamp(2.1rem, 5.1cqi, 4.7rem)/.94 var(--display); text-transform: uppercase; letter-spacing: -.04em; max-width: 14ch; }
 .featured-prompt { max-width: 37ch; margin-top: 12px; font-size: clamp(1rem, 1.6vw, 1.25rem); line-height: 1.42; }
@@ -230,10 +230,11 @@ body.training-open .page-footer { width: min(100%, 1660px); padding-inline: var(
 .playing-on .training { display: none; }
 
 @media (min-width: 791px) {
+  .featured-diagram { width: min(100%, max(230px, calc(100svh - 245px))); }
   .start-page, .training { max-height: 100%; overflow: auto; scrollbar-width: thin; }
   .quick-practice .practice-layout { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
-  .quick-practice .trainer-board { max-width: max(270px, calc(100dvh - 315px)); margin: auto; }
-  .quick-practice .practice-instructions { max-height: max(240px, calc(100dvh - 315px)); }
+  .quick-practice .trainer-board { max-width: max(270px, calc(100svh - 315px)); margin: auto; }
+  .quick-practice .practice-instructions { max-height: max(240px, calc(100svh - 315px)); }
 }
 @media (max-width: 790px) {
   body .masthead .masthead-inner { gap: 8px; min-height: 52px; padding-inline: 14px; }
@@ -241,8 +242,7 @@ body.training-open .page-footer { width: min(100%, 1660px); padding-inline: var(
   .masthead .training-nav { font-size: .84rem; }
   .masthead .school-exit { display: none; }
   .quick-practice { padding: 12px 0; }
-  .featured-layout { grid-template-columns: 1fr; }
-  .featured-diagram { width: min(100%, max(238px, 51dvh)); }
+  .featured-layout { grid-template-columns: minmax(0, 1fr); }
   .featured-coach h1 { max-width: none; font-size: clamp(2.05rem, 6.8vw, 3rem); }
   .featured-coach { padding: 17px var(--poster-gutter); }
   .featured-prompt { max-width: 65ch; }

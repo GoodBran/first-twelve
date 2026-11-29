@@ -60,7 +60,7 @@
 
 @media (min-width: 791px) {
   html, body { height: 100%; overflow: hidden; }
-  body { height: 100dvh; min-height: 0; }
+  body { height: 100svh; min-height: 0; }
   .masthead, .page-footer { flex: none; }
   .masthead-inner, .school-open .masthead-inner { min-height: 56px; }
   .page-footer { min-height: 32px; padding-block: 5px; }
@@ -74,8 +74,8 @@
   .landing-actions { margin-top: 14px; }
   .practice-example { max-width: none; max-height: 100%; }
   .practice-example .practice-layout { grid-template-columns: minmax(0,1.34fr) minmax(0,1fr); align-items: start; padding: clamp(12px, 1.4vw, 24px); gap: clamp(14px, 1.6vw, 24px); }
-  .practice-example .trainer-board { width: min(100%, calc(100dvh - 250px)); }
-  .practice-example .practice-instructions { max-height: calc(100dvh - 226px); overflow-y: auto; }
+  .practice-example .trainer-board { width: min(100%, calc(100svh - 250px)); }
+  .practice-example .practice-instructions { max-height: calc(100svh - 226px); overflow-y: auto; }
   .practice-instructions, .lesson-panel, .position-insights, .school-catalog, .course-grid, .welcome, .analysis-coach { overscroll-behavior: contain; scrollbar-width: thin; }
   .workspace { display: flex; flex-direction: column; padding: 0; }
   .practice-nav { flex: none; padding-block: 7px; }
@@ -138,8 +138,14 @@
   .analysis-layout { grid-template-columns: 1fr; }
   .analysis-heading { align-items: end; gap: 10px; }
   .analysis-mode { min-width: 0; }
-  .analysis-board-column { width: min(100%, max(270px, 55svh)); margin-inline: auto; }
-  .practice-example .trainer-board { width: min(100%, max(245px, 42svh)); margin-inline: auto; }
+  /* Browser controls can change the visible height while a player scrolls. */
+  .featured-diagram, .trainer-board, .lesson-board-column, .analysis-board-column, .board-column, .drill-board {
+    width: min(100%, var(--mobile-board-limit, 28rem));
+    margin-inline: auto;
+  }
+}
+@media (max-width: 790px) and (orientation: landscape) {
+  :root { --mobile-board-limit: min(20rem, 100svh); }
 }
 .chapter-select, .lesson-repertoire { display: none; }
 .lesson-board-controls { flex-wrap: nowrap; }

@@ -138,7 +138,6 @@
   .course-outline small { grid-column: 2; }
   .course-card p { margin: 5px 0; }
   .lesson-grid { grid-template-columns: minmax(0,1fr); }
-  .lesson-board-column { width: min(100%, max(310px, 55svh)); margin-inline: auto; }
   .lesson-heading { gap: 8px; margin-bottom: 12px; }
   .lesson-tools { justify-content: start; }
   .chapter-list ol { grid-template-columns: 1fr; }
