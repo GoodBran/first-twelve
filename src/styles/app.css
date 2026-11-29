@@ -1,0 +1,186 @@
+@import "tailwindcss";
+@import "@lichess-org/chessground/assets/chessground.base.css";
+@import "@lichess-org/chessground/assets/chessground.cburnett.css";
+
+/* Match Tailwind v4 dark: utilities to either explicit dark <meta> override OR OS dark when following system */
+@custom-variant dark (&:where(
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) *,
+  :root:has(> head > meta[name="color-scheme"][content="dark"]),
+  .dark,
+  .dark *
+));
+
+:root {
+  color-scheme: light dark;
+  --board-light: #e2e8f0;
+  --board-dark: #7c93ad;
+  --board-last-move: rgba(250, 204, 21, 0.34);
+  --board-selected: rgba(16, 185, 129, 0.45);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --board-light: #cbd5e1;
+  --board-dark: #64748b;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+/* Toggle icon branching without relying solely on JS-applied classes */
+.theme-icon-sun {
+  display: none;
+}
+.theme-icon-moon {
+  display: inline-flex;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-sun,
+.dark .theme-icon-sun {
+  display: inline-flex;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-moon,
+.dark .theme-icon-moon {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(> head > meta[name="color-scheme"][content="light dark"]) .theme-icon-sun {
+    display: inline-flex;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light dark"]) .theme-icon-moon {
+    display: none;
+  }
+}
+
+/* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Visually hidden utility (accessible, focus-safe) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Chessground custom slate/wood board skin */
+.cg-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35);
+}
+
+cg-board {
+  background-color: var(--board-light);
+  background-image: conic-gradient(
+    var(--board-dark) 90deg,
+    var(--board-light) 90deg 180deg,
+    var(--board-dark) 180deg 270deg,
+    var(--board-light) 270deg
+  );
+  background-size: 25% 25%;
+}
+
+cg-board square.last-move {
+  background-color: var(--board-last-move);
+}
+
+cg-board square.selected {
+  background-color: var(--board-selected);
+}
+
+cg-board square.move-dest {
+  background: radial-gradient(rgba(16, 185, 129, 0.55) 22%, rgba(0, 0, 0, 0) 0);
+}
+
+cg-board square.oc.move-dest {
+  background: radial-gradient(transparent 0%, transparent 78%, rgba(16, 185, 129, 0.45) 79%);
+}
+
+.cg-wrap coords {
+  font-size: 10px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.cg-wrap coords.ranks {
+  right: 3px;
+  top: 2px;
+}
+
+.cg-wrap coords.files {
+  bottom: 1px;
+  left: 3px;
+}
+
+.cg-wrap coords coord:nth-child(odd) {
+  color: #334155;
+}
+
+.cg-wrap coords coord:nth-child(even) {
+  color: #f8fafc;
+}
+
+/* Rails Blocks toast exit animation support */
+.toast-item {
+  transition: transform 0.3s cubic-bezier(0.23, 1, 0.32, 1), opacity 0.3s ease;
+}
+
+/* Subtle focus ring polish */
+:where(a:any-link, button, input, select, summary):focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
+/* Native <progress> styling for Stockfish worker progress */
+progress.engine-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 9999px;
+  overflow: hidden;
+  background-color: rgb(229 229 229 / 0.9);
+}
+
+.dark progress.engine-progress,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) progress.engine-progress {
+  background-color: rgb(38 38 38 / 0.9);
+}
+
+progress.engine-progress::-webkit-progress-bar {
+  background-color: transparent;
+}
+
+progress.engine-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #10b981, #34d399);
+  border-radius: 9999px;
+  transition: width 180ms ease-out;
+}
+
+progress.engine-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #10b981, #34d399);
+  border-radius: 9999px;
+}
