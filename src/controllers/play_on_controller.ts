@@ -14,6 +14,7 @@ import { formatEvalCp } from '../core/weaknessScorer.ts';
 import type { PositionEval } from '../core/types.ts';
 import { StockfishWorkerClient } from '../engine/stockfishWorker.ts';
 import { playBoardMove } from '../ui/sound.ts';
+import { routeChange } from '../ui/router.ts';
 import { explainQuality, gradeMove } from '../core/moveQuality.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
@@ -40,20 +41,20 @@ export default class extends Controller<HTMLElement> {
   connect() {
     window.addEventListener('play-on:open', this.open);
     window.addEventListener('popstate', this.onPop);
-    window.addEventListener('hashchange', this.onHash);
+    window.addEventListener(routeChange, this.onRoute);
     if (history.state?.playOn) this.enter(history.state.playOn);
   }
   disconnect() {
     window.removeEventListener('play-on:open', this.open);
     window.removeEventListener('popstate', this.onPop);
-    window.removeEventListener('hashchange', this.onHash);
+    window.removeEventListener(routeChange, this.onRoute);
     this.dismiss();
   }
   private onPop = () => {
     if (history.state?.playOn && !this.source) this.enter(history.state.playOn);
     else if (!history.state?.playOn) this.dismiss();
   };
-  private onHash = () => { if (!history.state?.playOn) this.dismiss(); };
+  private onRoute = () => { if (!history.state?.playOn) this.dismiss(); };
   private open = (event: Event) => {
     const source = (event as CustomEvent<PlayOnSource>).detail;
     history.pushState({ ...history.state, playOn: source }, '');

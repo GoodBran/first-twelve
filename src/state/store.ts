@@ -45,6 +45,7 @@ export class AppStore extends EventTarget {
   sourceLabels: string[] = [];
   chessComUsername = '';
   private restoration?: Promise<void>;
+  libraryReady = false;
   private beforeSample?: { games: ParsedGame[]; sources: string[]; player: string };
 
   get isSample(): boolean {
@@ -109,6 +110,9 @@ export class AppStore extends EventTarget {
       void this.startAnalysis();
     }, () => {
       this.notify({ type: 'warning', title: 'Couldn’t open saved games in this browser' });
+    }).finally(() => {
+      this.libraryReady = true;
+      this.emit('library:ready');
     });
   }
 

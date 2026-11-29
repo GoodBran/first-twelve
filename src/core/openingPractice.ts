@@ -38,7 +38,7 @@ export function lineId(pgn: string): string {
 }
 
 export function lineUrl(pgn: string, side: Color): string {
-  return '#/openings/' + side + '/' + encodeURIComponent(lineId(pgn));
+  return '/openings/' + side + '/' + encodeURIComponent(lineId(pgn));
 }
 
 function bookLine([eco, name, pgn]: EcoEntryTuple, source: BookLine['source']): BookLine {

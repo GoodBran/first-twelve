@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { stepKey } from '../ui/keyboard.ts';
+import { routeChange } from '../ui/router.ts';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
@@ -42,8 +43,8 @@ export default class extends Controller {
   declare readonly summaryTarget: HTMLElement;
   declare readonly sessionTarget: HTMLElement;
   declare readonly openingsTarget: HTMLElement;
-  declare readonly practiceTabTarget: HTMLButtonElement;
-  declare readonly openingTabTarget: HTMLButtonElement;
+  declare readonly practiceTabTarget: HTMLAnchorElement;
+  declare readonly openingTabTarget: HTMLAnchorElement;
   declare readonly pickerTarget: HTMLElement;
   declare readonly journalTargets: HTMLElement[];
 
@@ -79,7 +80,8 @@ export default class extends Controller {
   private noteInput = createRef<HTMLInputElement>();
 
   connect(): void {
-    window.addEventListener('hashchange', this.openQuickPractice);
+    window.addEventListener(routeChange, this.applyView);
+    store.addEventListener('library:ready', this.applyView);
     window.addEventListener('keydown', this.keydown);
     store.addEventListener('games:changed', this.reset);
     store.addEventListener('filters:changed', this.onFilters);
@@ -89,7 +91,8 @@ export default class extends Controller {
   }
 
   disconnect(): void {
-    window.removeEventListener('hashchange', this.openQuickPractice);
+    window.removeEventListener(routeChange, this.applyView);
+    store.removeEventListener('library:ready', this.applyView);
     window.removeEventListener('keydown', this.keydown);
     store.removeEventListener('games:changed', this.reset);
     store.removeEventListener('filters:changed', this.onFilters);
@@ -148,47 +151,23 @@ export default class extends Controller {
     this.lesson = undefined;
     this.results.clear();
     this.finished = false;
-    this.showPractice();
+    this.applyView();
     this.renderJournal();
     this.refresh();
   };
 
-  goHome(event: MouseEvent): void {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    this.showPractice();
-    const focusHome = () => {
-      document.getElementById(store.games.length ? 'practice-heading' : 'welcome-title')?.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
-    };
-    if (location.hash !== (event.currentTarget as HTMLAnchorElement).hash) {
-      window.addEventListener('hashchange', focusHome, { once: true });
-      return;
+  private applyView = () => {
+    const analysis = location.pathname === '/analysis';
+    this.deskTarget.hidden = analysis;
+    this.openingsTarget.hidden = !analysis;
+    this.practiceTabTarget.setAttribute('aria-current', analysis ? 'false' : 'page');
+    this.openingTabTarget.setAttribute('aria-current', analysis ? 'page' : 'false');
+    if (analysis) window.dispatchEvent(new Event('resize'));
+    else if (location.pathname === '/practice') {
+      this.openQuickPractice();
+      this.board?.redrawAll();
     }
-    event.preventDefault();
-    if (history.state?.playOn) {
-      // Play from here adds a history entry at the desk's existing URL.
-      window.addEventListener('popstate', focusHome, { once: true });
-      history.back();
-    } else {
-      focusHome();
-    }
-  }
-
-  showPractice(): void {
-    this.deskTarget.hidden = false;
-    this.openingsTarget.hidden = true;
-    this.practiceTabTarget.setAttribute('aria-pressed', 'true');
-    this.openingTabTarget.setAttribute('aria-pressed', 'false');
-    this.board?.redrawAll();
-  }
-
-  showOpenings(): void {
-    this.deskTarget.hidden = true;
-    this.openingsTarget.hidden = false;
-    this.practiceTabTarget.setAttribute('aria-pressed', 'false');
-    this.openingTabTarget.setAttribute('aria-pressed', 'true');
-    window.dispatchEvent(new Event('resize'));
-  }
+  };
 
   private refresh = () => {
     if (!this.games.length) {
@@ -257,7 +236,7 @@ export default class extends Controller {
   };
 
   private openQuickPractice = () => {
-    if (location.hash !== '#/practice' || this.games.length) return;
+    if (location.pathname !== '/practice' || !store.libraryReady || this.games.length) return;
     if (!this.lesson) this.start(quickChallenges[0]);
     else this.board?.redrawAll();
   };

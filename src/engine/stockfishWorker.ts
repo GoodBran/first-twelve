@@ -25,7 +25,7 @@ export class StockfishWorkerClient {
   private currentMultiPv = 1;
   private disposed = false;
 
-  constructor(private readonly workerUrl = './stockfish/stockfish.js') {}
+  constructor(private readonly workerUrl = '/stockfish/stockfish.js') {}
 
   async init(): Promise<void> {
     if (this.disposed) throw new Error('Stockfish worker has been terminated.');

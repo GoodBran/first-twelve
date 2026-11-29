@@ -178,7 +178,7 @@ let cachedEcoMap: EcoEpdMap | null = null;
 
 export async function loadEcoEpdMap(): Promise<EcoEpdMap> {
   if (cachedEcoMap) return cachedEcoMap;
-  const res = await fetch('./eco-epd.json');
+  const res = await fetch('/eco-epd.json');
   if (!res.ok) {
     throw new Error(`Failed to load opening database (HTTP ${res.status})`);
   }

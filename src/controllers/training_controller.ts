@@ -11,9 +11,9 @@ import { store } from '../state/store.ts';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { playBoardMove } from '../ui/sound.ts';
+import { routeChange } from '../ui/router.ts';
 
-const openingLesson = '#/openings/black/courses/ruy-lopez/play';
-const homeTitle = 'First Twelve · Practice from your games';
+const openingLesson = '/openings/black/courses/ruy-lopez/play';
 
 export default class extends Controller<HTMLElement> {
   private board?: Api;
@@ -24,13 +24,13 @@ export default class extends Controller<HTMLElement> {
   private replyTimer?: number;
 
   connect() {
-    window.addEventListener('hashchange', this.route);
+    window.addEventListener(routeChange, this.route);
     store.addEventListener('games:changed', this.refreshIndex);
     this.route();
   }
 
   disconnect() {
-    window.removeEventListener('hashchange', this.route);
+    window.removeEventListener(routeChange, this.route);
     store.removeEventListener('games:changed', this.refreshIndex);
     this.releaseBoard();
   }
@@ -42,22 +42,13 @@ export default class extends Controller<HTMLElement> {
   }
 
   private route = () => {
-    const [, section, study] = location.hash.slice(1).split('/');
+    const [, section, study] = location.pathname.split('/');
     const active = section === 'training';
     const wasActive = !this.element.hidden;
     this.element.hidden = !active;
-    document.body.classList.toggle('training-open', active);
     this.releaseBoard();
     if (!active) {
-      if (wasActive) {
-        render(nothing, this.element);
-        if (section !== 'openings') {
-          document.title = homeTitle;
-          const heading = section === 'practice' && !store.games.length ? 'quick-heading' :
-            store.games.length ? 'practice-heading' : 'welcome-title';
-          document.getElementById(heading)?.focus({ preventScroll: true });
-        }
-      }
+      if (wasActive) render(nothing, this.element);
       return;
     }
     if (study === 'queen-sacrifice' || study === 'mate-in-one') {
@@ -79,8 +70,8 @@ export default class extends Controller<HTMLElement> {
 
   private renderIndex() {
     const lessons = [
-      { notation: '5…Bxd1', kind: 'Featured position', title: 'The queen sacrifice', url: '#/training/queen-sacrifice' },
-      { notation: '6…Ke7', kind: 'Tactical finish', title: 'Mate in one', url: '#/training/mate-in-one' },
+      { notation: '5…Bxd1', kind: 'Featured position', title: 'The queen sacrifice', url: '/training/queen-sacrifice' },
+      { notation: '6…Ke7', kind: 'Tactical finish', title: 'Mate in one', url: '/training/mate-in-one' },
       { notation: '8…d5', kind: 'Opening course', title: 'Ruy López · Marshall Attack', url: openingLesson },
     ];
     render(html`<div class="training-index">
@@ -89,8 +80,8 @@ export default class extends Controller<HTMLElement> {
         <a class="training-row" href=${url}><b>${notation}</b><span><small class="study-label">${kind}</small><strong>${title}</strong></span><i aria-hidden="true">↗</i></a>
       `)}</div>
       <nav class="training-links" aria-label="Study tools">
-        <a href="#/practice" data-action="game-practice#showPractice">${store.games.length ? 'My games & saved practice' : 'Quick challenges & saved practice'}</a>
-        <a href="#/openings">Opening library</a>
+        <a href="/practice">${store.games.length ? 'My games & saved practice' : 'Quick challenges & saved practice'}</a>
+        <a href="/openings">Opening library</a>
         <button type="button" data-action="import#openImportDialog">Import games</button>
       </nav>
     </div>`, this.element);
@@ -160,7 +151,7 @@ export default class extends Controller<HTMLElement> {
           </div><p class="featured-feedback" role="status">${this.feedback}</p>
         </div>
       </div>
-      <footer class="featured-footer"><a href="#/training">← Training index</a><span>${mate ? 'Checkmate' : pending ? 'Black to move' : 'White to move'}</span></footer>
+      <footer class="featured-footer"><a href="/training">← Training index</a><span>${mate ? 'Checkmate' : pending ? 'Black to move' : 'White to move'}</span></footer>
     </article>`, this.element);
     const config = {
       fen: frame.fen, turnColor: pos.turn, lastMove: frame.squares, check: pos.isCheck(),

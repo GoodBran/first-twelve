@@ -35,6 +35,8 @@ pnpm preview
 
 Live at **https://chess.goodbran.com**, served as a static-assets-only Cloudflare Worker (`first-twelve`) configured in `cloudflare.config.ts` and built with the Cloudflare Vite plugin.
 
+The homepage is always at `/`. Game practice lives at `/practice`, imported opening analysis at `/analysis`, and lessons under `/training` and `/openings`. Cloudflare serves the app on direct visits to these paths. Existing `#/` bookmarks open their corresponding routes.
+
 - **Automatic:** every push to `main` builds, tests, and deploys via `.github/workflows/deploy.yml`. Pull requests run the same checks plus a deploy dry run. Needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 - **Manual:** `pnpm run deploy` (uses your `cf auth login` session).
 

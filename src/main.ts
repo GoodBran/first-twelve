@@ -21,10 +21,13 @@ import CompactDisclosureController from './controllers/compact_disclosure_contro
 import DashboardController from './controllers/dashboard_controller.ts';
 import OpeningPracticeController from './controllers/opening_practice_controller.ts';
 import ImportController from './controllers/import_controller.ts';
+import NavigationController from './controllers/navigation_controller.ts';
 import ThemeController from './controllers/theme_controller.ts';
 import TrainingController from './controllers/training_controller.ts';
 import { store, type ToastDetail } from './state/store.ts';
+import { startRouter } from './ui/router.ts';
 
+startRouter();
 const app = Application.start();
 
 // Register Rails Blocks UI controllers
@@ -40,6 +43,7 @@ app.register('tooltip', TooltipController);
 
 // Register chess study controllers
 app.register('opening-practice', OpeningPracticeController);
+app.register('navigation', NavigationController);
 app.register('theme', ThemeController);
 app.register('import', ImportController);
 app.register('analysis', AnalysisController);

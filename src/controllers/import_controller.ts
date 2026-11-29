@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { fetchMonthlyPgn, fetchPlayerArchives, type ArchiveMonth } from '../services/chessComApi.ts';
 import { store } from '../state/store.ts';
+import { navigate } from '../ui/router.ts';
 
 const SAMPLE_PGN = `[Event "Live Chess"]
 [Site "Chess.com"]
@@ -311,6 +312,15 @@ export default class ImportController extends Controller {
     }, 'Reading games…');
   }
 
+  async practiceWithMyGames(event: MouseEvent): Promise<void> {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    await store.restoreLibrary();
+    if (location.pathname !== '/') return;
+    if (store.games.length) navigate('/practice');
+    else this.openImportDialog();
+  }
+
   openImportDialog(): void {
     this.statusTextTarget.textContent = '';
     this.dialogSlotTarget.append(this.importCardTarget);
@@ -371,10 +381,8 @@ export default class ImportController extends Controller {
       }
       if (this.importDialogTarget.open) this.importDialogTarget.close();
       status.textContent = '';
-      if (location.hash.startsWith('#/training')) {
-        window.addEventListener('hashchange', () => document.getElementById('practice-heading')?.focus(), { once: true });
-        location.hash = '/';
-      } else document.getElementById('practice-heading')?.focus();
+      navigate('/practice');
+      document.getElementById('practice-heading')?.focus({ preventScroll: true });
       const title = added + (added === 1 ? ' game loaded' : ' games loaded');
       const sample = store.isSample;
       // Closing a dialog moves the toast host back to the desk.
@@ -412,6 +420,7 @@ export default class ImportController extends Controller {
         this.populateDefaultMonths();
       }
       this.statusTextTarget.textContent = '';
+      navigate(store.games.length ? '/practice' : '/');
       document.querySelector<HTMLElement>(store.games.length ? '#practice-heading' : '#welcome-title')?.focus();
     } catch {
       store.notify({ type: 'error', title: 'Couldn’t clear saved games', message: 'Your review is still open. Try clearing the games again.' });

@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <script>
+      // Select a neutral first frame for deep links before the app bundle loads.
+      var initialPath = location.hash.startsWith('#/') ? location.hash.slice(1) : location.pathname;
+      if (initialPath !== '/' || history.state?.playOn) document.documentElement.setAttribute('data-route-pending', '');
       try {
         var s = localStorage.getItem('color-scheme');
         var m = document.querySelector('meta[name="color-scheme"]');
@@ -13,19 +16,24 @@
         if (isDark) document.documentElement.classList.add('dark');
       } catch (_) {}
     </script>
+    <style>
+      .route-loading { display: none; }
+      html[data-route-pending] #main-content > :not(.route-loading, .play-on) { display: none !important; }
+      html[data-route-pending] body:not(.playing-on) .route-loading { display: block; padding-block: 2rem; }
+    </style>
     <title>First Twelve · Practice from your games</title>
     <meta name="application-name" content="First Twelve" />
     <meta name="theme-color" content="#131532" />
-    <link rel="preload" href="./fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
     <meta
       name="description"
       content="Replay turning points from your own chess games, test a move, and see the reply you missed."
     />
-    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="./favicon.ico" />
-    <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   </head>
-  <body data-controller="import analysis theme sound opening-practice game-practice" data-sound-volume-value="0.32">
+  <body data-controller="navigation import analysis theme sound opening-practice game-practice" data-sound-volume-value="0.32">
     <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-grid" viewBox="0 0 24 24">
@@ -102,11 +110,11 @@
 
     <header class="masthead">
       <div class="shell masthead-inner">
-        <a class="brand" href="#/" aria-label="First Twelve home" data-action="game-practice#goHome">
+        <a class="brand" href="/" aria-label="First Twelve home">
           <span class="brand-flag" aria-hidden="true"></span><span>First Twelve</span>
         </a>
         <span class="desk-label">Study desk</span>
-        <a class="school-exit text-button" href="#/">Study desk</a>
+        <a class="school-exit text-button" href="/practice">Study desk</a>
         <details class="desk-menu compact-disclosure" data-controller="compact-disclosure"
           data-action="click@window->compact-disclosure#dismissOutside keydown.esc@window->compact-disclosure#escape">
           <summary>Tools</summary>
@@ -122,7 +130,7 @@
             </button>
           </div>
         </details>
-        <a class="training-nav" href="#/training" aria-label="Training index"><span class="index-full">Training index</span><span class="index-short">Index</span><span class="index-arrow" aria-hidden="true">↗</span></a>
+        <a class="training-nav" href="/training" aria-label="Training index"><span class="index-full">Training index</span><span class="index-short">Index</span><span class="index-arrow" aria-hidden="true">↗</span></a>
         <div class="appearance-tools">
           <button
             type="button"
@@ -151,23 +159,24 @@
       </div>
     </header>
     <main class="shell" id="main-content" tabindex="-1">
-      <div data-opening-practice-target="desk" data-controller="dashboard">
-      <div class="start-page" data-dashboard-target="emptyState">
+      <p class="route-loading" role="status">Loading your study…</p>
+      <div class="study-shell" data-navigation-target="desk" data-controller="dashboard">
+      <div class="start-page" data-navigation-target="landing">
         <section class="front-page" aria-labelledby="welcome-title">
           <div class="tournament-poster">
-            <img class="poster-photo" src="./tournament-knight.webp" width="1260" height="840"
-              fetchpriority="high" alt="An ivory knight stands over a fallen cobalt queen." />
+            <img class="poster-photo" src="/tournament-knight.webp" width="1260" height="840"
+              loading="lazy" fetchpriority="high" alt="An ivory knight stands over a fallen cobalt queen." />
             <div class="poster-type"><p class="poster-kicker">Featured position</p>
               <h1 id="welcome-title" tabindex="-1">Down a<br />queen.</h1>
             </div>
           </div>
           <div class="match-ticket">
             <div class="ticket-position"><b>5…Bxd1</b><p>Black took your queen.<br />White has mate in two.</p></div>
-            <a class="btn primary play-position" href="#/training/queen-sacrifice">Play the position <span aria-hidden="true">→</span></a>
+            <a class="btn primary play-position" href="/training/queen-sacrifice">Play the position <span aria-hidden="true">→</span></a>
           </div>
           <nav class="home-paths" aria-label="More ways to train">
-            <button type="button" data-action="import#openImportDialog">Practice with my games</button>
-            <a href="#/openings">Learn an opening</a>
+            <a href="/practice" data-action="import#practiceWithMyGames">Practice with my games</a>
+            <a href="/openings">Learn an opening</a>
             <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
           </nav>
         </section>
@@ -281,11 +290,11 @@
         </section>
       </div>
 
-      <section hidden data-dashboard-target="workspace" class="workspace" aria-label="Study desk">
+      <section hidden data-dashboard-target="workspace" data-navigation-target="workspace" class="workspace" aria-label="Study desk">
         <nav class="practice-nav" aria-label="Study view">
-          <button class="btn small" data-game-practice-target="practiceTab" data-action="game-practice#showPractice" aria-pressed="true">Game practice</button>
-          <button class="btn small" data-game-practice-target="openingTab" data-action="game-practice#showOpenings" aria-pressed="false"><span class="filter-full">Opening analysis</span><span class="filter-short">My openings</span></button>
-          <a class="btn small" href="#/openings"><span class="filter-full">Learn an opening</span><span class="filter-short">Learn</span></a>
+          <a class="btn small" data-game-practice-target="practiceTab" href="/practice">Game practice</a>
+          <a class="btn small" data-game-practice-target="openingTab" href="/analysis"><span class="filter-full">Opening analysis</span><span class="filter-short">My openings</span></a>
+          <a class="btn small" href="/openings"><span class="filter-full">Learn an opening</span><span class="filter-short">Learn</span></a>
         </nav>
         <section class="practice-desk" data-game-practice-target="desk" aria-labelledby="practice-heading">
           <div class="practice-desk-heading">
@@ -551,6 +560,13 @@
       </div>
       <section class="opening-school" aria-label="Opening study" data-opening-practice-target="view" hidden></section>
       <section class="training" aria-label="Training" data-controller="training" hidden></section>
+      <section class="school-message" data-navigation-target="emptyAnalysis" hidden>
+        <h1 tabindex="-1">Opening analysis</h1><p>Import your games to review the openings you’ve played.</p>
+        <button class="btn primary" type="button" data-action="import#openImportDialog">Import games</button>
+      </section>
+      <section class="school-message" data-navigation-target="notFound" hidden>
+        <h1 tabindex="-1">Page not found</h1><a class="btn" href="/">Go home</a>
+      </section>
       <section class="play-on" data-controller="play-on" aria-label="Playable analysis" hidden></section>
     </main>
     <dialog class="modal engine-settings" id="analysis-settings" closedby="any"

@@ -5,6 +5,7 @@ import type { AnalysisFilters, Color, TimeClass } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { renderOpeningTree } from '../templates/openingTreeNode.ts';
 import { compactLayout } from './compact_disclosure_controller.ts';
+import { routeChange } from '../ui/router.ts';
 import { renderRankedFamily } from '../templates/practiceCard.ts';
 
 const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string }> = [
@@ -17,7 +18,6 @@ const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string }> = [
 
 export default class DashboardController extends Controller {
   static targets = [
-    'emptyState',
     'workspace',
     'whiteBtn',
     'blackBtn',
@@ -33,7 +33,6 @@ export default class DashboardController extends Controller {
     'treeContainer',
   ];
 
-  declare readonly emptyStateTarget: HTMLElement;
   declare readonly workspaceTarget: HTMLElement;
   declare readonly whiteBtnTarget: HTMLButtonElement;
   declare readonly blackBtnTarget: HTMLButtonElement;
@@ -61,8 +60,9 @@ export default class DashboardController extends Controller {
     this.renderAll();
   };
 
-  private restoreHistory = (event: PopStateEvent) => {
-    const entry = event.state?.openingReview;
+  private restoreHistory = () => {
+    if (location.pathname !== '/analysis' || history.state?.playOn) return;
+    const entry = history.state?.openingReview;
     if (entry?.session === this.historySession && store.reports.some(r => r.key === entry.key)) {
       this.workspaceTarget.dataset.mobileView = 'board';
       if (store.selectedVariationKey !== entry.key) store.selectVariation(entry.key);
@@ -77,6 +77,7 @@ export default class DashboardController extends Controller {
   connect(): void {
     store.addEventListener('games:changed', this.gamesChanged);
     window.addEventListener('popstate', this.restoreHistory);
+    window.addEventListener(routeChange, this.restoreHistory);
     compactLayout.addEventListener('change', this.boundRender);
     store.addEventListener('filters:changed', this.boundRender);
     store.addEventListener('reports:updated', this.boundRender);
@@ -87,6 +88,7 @@ export default class DashboardController extends Controller {
   disconnect(): void {
     store.removeEventListener('games:changed', this.gamesChanged);
     window.removeEventListener('popstate', this.restoreHistory);
+    window.removeEventListener(routeChange, this.restoreHistory);
     compactLayout.removeEventListener('change', this.boundRender);
     store.removeEventListener('filters:changed', this.boundRender);
     store.removeEventListener('reports:updated', this.boundRender);
@@ -129,9 +131,6 @@ export default class DashboardController extends Controller {
 
   private renderAll(): void {
     const hasGames = store.games.length > 0;
-    document.body.classList.toggle('desk-open', hasGames);
-    this.emptyStateTarget.hidden = hasGames;
-    this.workspaceTarget.hidden = !hasGames;
     if (!store.reports.length) {
       this.workspaceTarget.dataset.mobileView = 'openings';
       this.returnButton = undefined;
@@ -254,7 +253,7 @@ export default class DashboardController extends Controller {
       : this.element.querySelector<HTMLElement>('#review-title');
     target?.focus({ preventScroll: true });
     requestAnimationFrame(() => {
-      if (this.workspaceTarget.dataset.mobileView !== 'openings') return;
+      if (location.pathname !== '/analysis' || this.workspaceTarget.dataset.mobileView !== 'openings') return;
       window.scrollTo(0, this.listScroll);
       target?.scrollIntoView({ block: 'nearest' });
     });

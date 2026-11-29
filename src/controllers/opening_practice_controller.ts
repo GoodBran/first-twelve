@@ -2,6 +2,7 @@ import { Controller } from '@hotwired/stimulus';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { stepKey } from '../ui/keyboard.ts';
+import { replaceRoute, routeChange } from '../ui/router.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -33,15 +34,14 @@ const sideName = (color: Color) => color === 'white' ? 'White' : 'Black';
 const moveLabel = (ply: number, san: string) => Math.floor(ply / 2) + 1 + (ply % 2 ? '… ' : '. ') + san;
 const PAGE = 16;
 const courseSlug = (course: AttackingCourse) => course.name.normalize('NFD').replace(/\p{M}|['’]/gu, '').toLowerCase().replaceAll(' ', '-');
-const courseUrl = (course: AttackingCourse, side: Color) => '#/openings/' + side + '/courses/' + courseSlug(course);
+const courseUrl = (course: AttackingCourse, side: Color) => '/openings/' + side + '/courses/' + courseSlug(course);
 const lineTrigger = (line: CourseStudyLine) => line.opponentMove ? 'After ' + moveLabel(line.startPly, line.opponentMove) : 'Main line';
 const lineStatus = (entry?: OpeningProgress) => entry?.cleanRuns ? 'Recalled' : entry?.guided ? 'Guided run complete' :
   entry?.studied ? 'Studied' : entry ? 'In progress' : 'New';
 
 export default class extends Controller {
-  static targets = ['view', 'desk'];
+  static targets = ['view'];
   declare readonly viewTarget: HTMLElement;
-  declare readonly deskTarget: HTMLElement;
   private library: BookLine[] = [];
   private byId = new Map<string, BookLine>();
   private diagrams = new Map<string, Board>();
@@ -68,12 +68,10 @@ export default class extends Controller {
   private boardMount = createRef<HTMLElement>();
   private promotion = '';
   private replyTimer?: number;
-  private originalTitle = document.title;
-  private returnFocus?: HTMLElement;
   private routeVersion = 0;
 
   connect() {
-    window.addEventListener('hashchange', this.route);
+    window.addEventListener(routeChange, this.route);
     window.addEventListener('storage', this.storageChanged);
     window.addEventListener('keydown', this.keydown);
     void this.route();
@@ -81,7 +79,7 @@ export default class extends Controller {
 
   disconnect() {
     this.routeVersion++;
-    window.removeEventListener('hashchange', this.route);
+    window.removeEventListener(routeChange, this.route);
     window.removeEventListener('storage', this.storageChanged);
     window.removeEventListener('keydown', this.keydown);
     this.releaseBoard();
@@ -114,22 +112,13 @@ export default class extends Controller {
 
   private route = async (): Promise<void> => {
     const version = ++this.routeVersion;
-    const [, root, color, section, action, branchPly] = location.hash.slice(1).split('/');
+    const [, root, color, section, action, branchPly] = location.pathname.split('/');
     const active = root === 'openings';
-    if (active && this.viewTarget.hidden) this.returnFocus = document.activeElement as HTMLElement;
     const wasActive = !this.viewTarget.hidden;
     this.viewTarget.hidden = !active;
-    this.deskTarget.hidden = active || root === 'training';
-    document.body.classList.toggle('quick-open', root === 'practice');
-    document.body.classList.toggle('school-open', active);
     this.releaseBoard();
     if (!active) {
-      if (wasActive) {
-        render(nothing, this.viewTarget);
-        document.title = this.originalTitle;
-        const focus = this.returnFocus?.getClientRects().length ? this.returnFocus : document.getElementById('main-content');
-        focus?.focus({ preventScroll: true });
-      }
+      if (wasActive) render(nothing, this.viewTarget);
       return;
     }
     document.title = 'Opening study · First Twelve';
@@ -168,7 +157,7 @@ export default class extends Controller {
       this.page = 0;
       this.course = section === 'courses' && action ? this.courseIndex.find(({ course }) => courseSlug(course) === action)?.course : undefined;
       if (this.course && branchPly === 'play') {
-        history.replaceState(history.state, '', lineUrl(this.course.chapter.pgn, this.side));
+        replaceRoute(lineUrl(this.course.chapter.pgn, this.side));
         return this.route();
       }
       if (this.course) this.renderCourse(this.course);
@@ -182,7 +171,7 @@ export default class extends Controller {
       } else {
         const lesson = this.lessons.get(line.id);
         if (lesson?.line.learner && lesson.line.learner !== this.side && line.source === 'course') {
-          history.replaceState(history.state, '', courseUrl(lesson.course, this.side));
+          replaceRoute(courseUrl(lesson.course, this.side));
           return this.route();
         }
         if (!lesson?.line.learner || lesson.line.learner === this.side) {
@@ -202,7 +191,7 @@ export default class extends Controller {
           const position = Number.isInteger(requested) ? this.practice.positionAt(requested) : undefined;
           this.replyPly = position && position.turn !== this.side && !position.isEnd() ? requested : this.firstReplyPly();
         }
-        if (action === 'test' || action === 'at') history.replaceState(history.state, '', lineUrl(line.pgn, this.side));
+        if (action === 'test' || action === 'at') replaceRoute(lineUrl(line.pgn, this.side));
         this.checkpoint();
         this.updateLesson();
         this.viewTarget.querySelector('.lesson-panel')?.scrollTo(0, 0);
@@ -212,7 +201,7 @@ export default class extends Controller {
   };
 
   private shelfUrl(shelf: Shelf, color = this.side) {
-    return '#/openings/' + color + '/' + shelf;
+    return '/openings/' + color + '/' + shelf;
   }
 
   private get savedLines() {
@@ -487,7 +476,7 @@ export default class extends Controller {
   private setReplyPly(p: LinePractice, ply: number | undefined) {
     this.replyPly = ply;
     const url = lineUrl(p.line.pgn, this.side);
-    history.replaceState(history.state, '', ply === undefined ? url : url + '/replies/' + ply);
+    replaceRoute(ply === undefined ? url : url + '/replies/' + ply);
   }
 
   private studyMove(p: LinePractice, notation: string) {

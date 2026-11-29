@@ -1,5 +1,5 @@
 /* The analysis board shares the same source position with its lesson or game review. */
-.playing-on main > [data-opening-practice-target],
+.playing-on main > .study-shell, .playing-on main > [data-opening-practice-target],
 .playing-on .desk-menu, .playing-on .desk-label, .playing-on .school-exit { display: none !important; }
 .playing-on .masthead { background: var(--surface); }
 .playing-on .masthead-inner { display: flex; justify-content: space-between; padding: 0; }
@@ -65,7 +65,7 @@
   .masthead-inner, .school-open .masthead-inner { min-height: 56px; }
   .page-footer { min-height: 32px; padding-block: 5px; }
   main.shell { flex: 1 1 0; min-height: 0; }
-  main > [data-opening-practice-target], .workspace, .landing, .play-on { height: 100%; min-height: 0; }
+  main > .study-shell, main > [data-opening-practice-target], .workspace, .landing, .play-on { height: 100%; min-height: 0; }
   .landing { max-width: none; grid-template-columns: minmax(270px, .83fr) minmax(0, 1.44fr); gap: clamp(20px, 3.2vw, 56px); padding-block: 14px; }
   body:not(.desk-open, .school-open, .playing-on) .shell { width: min(1440px, calc(100% - clamp(40px, 6vw, 100px))); }
   .welcome { max-height: 100%; overflow-y: auto; padding: 3px; }

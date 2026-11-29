@@ -1455,7 +1455,7 @@ cg-board square.oc.move-dest {
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
-.practice-nav [aria-pressed='true'], .practice-branches [aria-pressed='true'] {
+.practice-nav [aria-current='page'], .practice-branches [aria-pressed='true'] {
   background: var(--accent);
   color: var(--surface);
   border-color: var(--accent);
