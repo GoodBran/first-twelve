@@ -2,7 +2,7 @@ import { Controller } from '@hotwired/stimulus';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
 import { stepKey } from '../ui/keyboard.ts';
-import { replaceRoute, routeChange } from '../ui/router.ts';
+import { navigate, replaceRoute, routeChange } from '../ui/router.ts';
 import { promotionChoices } from '../ui/promotionChoices.ts';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
@@ -17,7 +17,7 @@ import { createRef, ref } from 'lit-html/directives/ref.js';
 import { bookBranches, buildLibrary, findLines, readPracticeMove, LinePractice, lineId, lineUrl, type BookLine } from '../core/openingPractice.ts';
 import type { OpeningChapter } from '../core/openingCourses.ts';
 import type { AttackingCourse } from '../core/attackingCourses.ts';
-import { courseStudyLines, type CourseStudyLine } from '../core/courseStudy.ts';
+import { courseStudyLines, mixedReplyIds, type CourseStudyLine } from '../core/courseStudy.ts';
 import { prepareOpponentReply } from '../core/opponentReplies.ts';
 import { findCourses, indexCourses } from '../core/courseSearch.ts';
 import { openPlayOn } from '../core/playOn.ts';
@@ -61,6 +61,7 @@ export default class extends Controller {
   private query = '';
   private page = 0;
   private mode: StudyMode = 'study';
+  private mixedIds: string[] = [];
   private assisted = new Set<number>();
   private hint = false;
   private feedback = '';
@@ -91,6 +92,7 @@ export default class extends Controller {
   }
 
   private releaseBoard() {
+    this.mixedIds = [];
     this.promotion = '';
     this.replyPly = undefined;
     window.clearTimeout(this.replyTimer);
@@ -181,6 +183,11 @@ export default class extends Controller {
         this.practice = new LinePractice(line, this.side, this.lesson?.startPly);
         const checkpoint = this.notebook.get(this.side, line.id)?.checkpoint;
         this.mode = action === 'at' || action === 'replies' ? 'study' : action === 'test' ? 'recall' : checkpoint?.mode ?? 'study';
+        const mix = history.state?.openingMix;
+        if (this.mode === 'recall' && this.course && Array.isArray(mix) && mix.length === 3 && mix.includes(line.id) &&
+          mix.every(id => this.lessons.get(id)?.course === this.course && this.lessons.get(id)?.line.learner === this.side)) {
+          this.mixedIds = mix;
+        }
         this.practice.seek(action === 'at' ? Number(branchPly) : action === 'test' ? 0 : checkpoint?.ply ?? 0);
         const start = this.practice.startPly;
         this.assisted = new Set(action ? [] : checkpoint?.assisted.filter(ply => ply >= start && ply < line.plies));
@@ -242,6 +249,8 @@ export default class extends Controller {
     const next = this.nextCourseLine(course);
     const progress = next && this.notebook.get(this.side, lineId(next.pgn));
     const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
+    const earlier = lines.filter(line => line.opponentMove && line.startPly < chapter.startPly);
+    const later = lines.filter(line => line.opponentMove && line.startPly >= chapter.startPly);
     document.title = course.name + ' · Opening courses';
     render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Opening courses</a></div>
       <header class="course-overview">
@@ -250,20 +259,37 @@ export default class extends Controller {
           <small>${lines.length} study lines · ${lines.filter(l => this.notebook.get(this.side, lineId(l.pgn))?.cleanRuns).length} recalled as ${sideName(this.side)}</small></div>
         ${this.colors()}
       </header>
-      <div class="course-plan-body"><div class="school-section-heading"><h2>Your study lines</h2>
+      <div class="course-plan-body"><div class="school-section-heading course-practice-heading"><h2>Your study lines</h2>
+        <div class="lesson-actions">
         <a class="btn primary small" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${next ? progress ? 'Continue line' :
-          next.opponentMove ? 'Study next line' : 'Study main line' : 'Review main line'}</a></div>
-      <ol class="course-outline study-lines">${lines.map(line => {
-        const total = this.turnsToRecall(this.byId.get(lineId(line.pgn))!);
-        return html`<li><a href=${lineUrl(line.pgn, this.side)}>
-          <strong>${lineTrigger(line)}</strong><h3>${line.title}</h3>
-          <small>${total} · ${lineStatus(this.notebook.get(this.side, lineId(line.pgn)))}</small></a></li>`;
-      })}</ol>
+          next.opponentMove ? 'Study next line' : 'Study main line' : 'Review main line'}</a>
+        <button class="btn small" @click=${() => this.startMixedReplies(course)}>Practice 3 mixed replies</button></div></div>
+      ${this.lineRows([chapter])}
+      ${earlier.length ? html`<h2 class="reply-group-heading">Earlier opponent choices</h2>${this.lineRows(earlier)}` : nothing}
+      ${later.length ? html`<h2 class="reply-group-heading">Replies in the main variation</h2>${this.lineRows(later)}` : nothing}
       <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
       <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
         <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
       </a></li>`)}</ol></details>
       <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></div></div>`, this.viewTarget);
+  }
+
+  private lineRows(lines: CourseStudyLine[]) {
+    return html`<ol class="course-outline study-lines">${lines.map(line => {
+      const id = lineId(line.pgn);
+      return html`<li><a href=${lineUrl(line.pgn, this.side)}>
+        <strong>${lineTrigger(line)}</strong><h3>${line.title}</h3>
+        <small>${this.turnsToRecall(this.byId.get(id)!)} · ${lineStatus(this.notebook.get(this.side, id))}</small></a></li>`;
+    })}</ol>`;
+  }
+
+  private startMixedReplies(course: AttackingCourse) {
+    const ids = mixedReplyIds(course, this.side, id => this.notebook.get(this.side, id)?.updated ?? 0);
+    this.testMixedReply(ids[0], ids);
+  }
+
+  private testMixedReply(id: string, ids: string[]) {
+    navigate(lineUrl(this.byId.get(id)!.pgn, this.side) + '/test', { openingMix: ids });
   }
 
   private nextCourseLine(course: AttackingCourse) {
@@ -374,6 +400,10 @@ export default class extends Controller {
 
   private changeMode(mode: StudyMode) {
     if (!this.practice) return;
+    if (mode !== 'recall' && this.mixedIds.length) {
+      this.mixedIds = [];
+      history.replaceState({ ...history.state, openingMix: null }, '');
+    }
     window.clearTimeout(this.replyTimer);
     if (this.replyPly !== undefined) this.setReplyPly(this.practice, undefined);
     this.practice.restart();
@@ -534,7 +564,7 @@ export default class extends Controller {
         this.updateLesson();
       }}><optgroup label="Prepared alternatives">${turns.filter(t => preparedTurns.has(t.ply)).map(option)}</optgroup>
         <optgroup label="Other critical turns">${turns.filter(t => t.ply >= p.startPly && !preparedTurns.has(t.ply)).map(option)}</optgroup>
-        <optgroup label="Earlier move order">${turns.filter(t => t.ply < p.startPly).map(option)}</optgroup></select></label>
+        <optgroup label="Earlier move order">${turns.filter(t => t.ply < p.startPly && !preparedTurns.has(t.ply)).map(option)}</optgroup></select></label>
       <p>Play any legal ${p.positionAt(ply).turn} move on the board, or study a reply below.</p>
       <div class="reply-choices">${[...choices].map(([san, label]) => html`<button class="btn" @click=${() => this.studyMove(p, san)}>
         <strong>${san}</strong><small>${label}</small></button>`)}</div>
@@ -549,7 +579,9 @@ export default class extends Controller {
   private explore(p: LinePractice, firstMove?: string) {
     const fen = makeFen(p.position.toSetup());
     if (firstMove) this.updateLesson();
-    openPlayOn({ fen, firstMove, title: p.line.name, returnLabel: 'Back to opening lesson' });
+    openPlayOn({ fen, playerSide: p.side, firstMove, lastMove: p.steps[p.ply - 1]?.squares,
+      courseReply: !firstMove && !p.yourTurn && p.ply === this.lesson?.startPly ? this.lesson.opponentMove : undefined,
+      title: p.line.name, returnLabel: 'Back to opening lesson' });
   }
 
   private renderLesson(p: LinePractice) {
@@ -619,27 +651,32 @@ export default class extends Controller {
 
   private renderDrill(p: LinePractice, chapter?: OpeningChapter) {
     const guided = this.mode === 'guided';
+    const round = this.mixedIds.indexOf(p.line.id) + 1;
+    const mixedLabel = round ? html`<p class="minor">Mixed practice · Reply ${round} of ${this.mixedIds.length}</p>` : nothing;
     if (!p.next) {
       const rec = this.notebook.get(this.side, p.line.id)!;
       const misses = [...this.assisted].filter(i => i < p.steps.length).sort((a, b) => a - b);
       const due = this.dueLines.find(line => line.id !== p.line.id);
       const recalled = !guided && !misses.length && !!this.course;
       const next = recalled ? this.nextCourseLine(this.course!) : undefined;
-      return html`<div class="lesson-content"><div role="status"><h2 tabindex="-1" class="drill-result">${guided ? 'Guided run complete' : !misses.length ? 'Recalled unaided' : 'Recall test complete'}</h2></div>
+      return html`<div class="lesson-content">${mixedLabel}<div role="status"><h2 tabindex="-1" class="drill-result">${guided ? 'Guided run complete' : !misses.length ? 'Recalled unaided' : 'Recall test complete'}</h2></div>
         <p>${guided ? 'Now play your side without the move arrows.' :
           (p.totalTurns - misses.length) + ' of ' + p.totalTurns + ' moves recalled without a hint or retry.'}</p>
         ${misses.length ? html`<div class="chapter-idea"><h3>Revisit these moves</h3><div class="school-score">
           ${misses.map(i => html`<button @click=${() => { this.changeMode('study'); this.seek(i + 1); }}>${moveLabel(i, p.steps[i].san)}</button>`)}</div></div>` : nothing}
         <p class="minor">${reviewLabel(rec)}${this.notebook.persistent ? ' · Saved on this device' : ''}</p>
-        <div class="lesson-actions">${recalled ? html`<a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : courseUrl(this.course!, this.side)}>
+        <div class="lesson-actions">${round ? round < this.mixedIds.length
+          ? html`<button class="btn primary" @click=${() => this.testMixedReply(this.mixedIds[round], this.mixedIds)}>Next mixed reply</button>`
+          : html`<a class="btn primary" href=${courseUrl(this.course!, this.side)}>View course progress</a>`
+          : recalled ? html`<a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : courseUrl(this.course!, this.side)}>
           ${next ? next.opponentMove ? 'Study ' + moveLabel(next.startPly, next.opponentMove) : 'Study main line' : 'View course progress'}</a>` : nothing}
-          <button class=${recalled ? 'btn' : 'btn primary'} @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
+          <button class=${round || recalled ? 'btn' : 'btn primary'} @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
           ${!guided && !this.course && due ? html`<a class="btn" href=${lineUrl(due.pgn, this.side) + '/test'}>Next due line</a>` : nothing}
           <button class="text-button" @click=${() => this.explore(p)}>Play from here</button></div>
       </div>`;
     }
     const show = p.yourTurn && (guided || this.hint);
-    return html`<div class="lesson-content"><div class="drill-meter" aria-label=${p.playedTurns + ' of ' + p.totalTurns + ' moves played'}>
+    return html`<div class="lesson-content">${mixedLabel}<div class="drill-meter" aria-label=${p.playedTurns + ' of ' + p.totalTurns + ' moves played'}>
       ${p.steps.map((_,i) => i >= p.startPly && (i % 2 === 0) === (this.side === 'white') ? html`<i class=${i < p.ply ? this.assisted.has(i) ? 'assisted' : 'done' : i === p.ply ? 'current' : ''}></i>` : nothing)}</div>
       <div role="status" aria-live="polite"><h2>${show ? 'Play ' + p.next.san :
       p.yourTurn ? sideName(this.side) + ' to move' : sideName(p.position.turn) + ' replies…'}</h2>

@@ -42,6 +42,6 @@ export function prepareOpponentReply(
   const san = makeSan(position, move);
   const [, frame] = replay(makeFen(position.toSetup()), [san]);
   const number = Math.floor(ply / 2) + 1;
-  return { fen: frame.fen, lastMove: frame.squares, title: course.name + ' · ' + number + (ply % 2 ? '…' : '.') + san,
+  return { fen: frame.fen, playerSide: practice.side, lastMove: frame.squares, title: course.name + ' · ' + number + (ply % 2 ? '…' : '.') + san,
     returnLabel: 'Back to opponent replies', repertoireAnswers: courseAnswers(course, practice.side) };
 }

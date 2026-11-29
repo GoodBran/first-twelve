@@ -489,7 +489,7 @@ export default class extends Controller {
             <p role="status" class="practice-feedback">${this.feedback}</p>
             <p>${explain} ${!isExample ? explainAlternative(lesson) : nothing}</p>
             <div class="lesson-actions"><button class="btn primary" @click=${() => this.nextRound()}>${deck.some(item => !this.results.has(item.id)) ? 'Next challenge →' : 'See results'}</button>
-              <button class="btn" @click=${() => openPlayOn({ fen: pos.isEnd() ? lesson.fen : frame.fen, title: lesson.source, returnLabel: 'Back to challenge' })}>${pos.isEnd() ? 'Explore the start' : 'Play from here'}</button></div>
+              <button class="btn" @click=${() => openPlayOn({ fen: pos.isEnd() ? lesson.fen : frame.fen, playerSide: original.turn, title: lesson.source, returnLabel: 'Back to challenge' })}>${pos.isEnd() ? 'Explore the start' : 'Play from here'}</button></div>
             <details class="challenge-review"><summary>Replay &amp; save</summary><div>
             <div class="practice-branches" role="group" aria-label="Line to replay">
               ${(['game', 'better', ...(this.candidate.length ? ['candidate'] : [])] as Branch[]).map(key =>

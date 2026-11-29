@@ -644,7 +644,7 @@ export default class BoardInspectorController extends Controller {
     const position = positionAt(displayFen);
     const explore = (firstMove?: string) => {
       if (firstMove) this.renderAll();
-      openPlayOn({ fen: displayFen, title: report.opening.fullName, returnLabel: 'Back to game review', firstMove });
+      openPlayOn({ fen: displayFen, playerSide: report.userColor, title: report.opening.fullName, returnLabel: 'Back to game review', firstMove });
     };
     this.cg = this.updateBoard(this.boardHostTarget, this.cg, {
       viewOnly: false, turnColor: position.turn, check: position.isCheck(),

@@ -5,6 +5,30 @@ import { readPracticeMove } from '../src/core/openingPractice.ts';
 import { AnalysisLine } from '../src/core/playOn.ts';
 
 describe('playable analysis', () => {
+  it.each([
+    { side: 'black' as const, fen: INITIAL_FEN, opening: 'e4', player: 'c5', reply: 'Nf3' },
+    { side: 'white' as const, fen: replay(INITIAL_FEN, ['e4'])[1].fen, opening: 'c5', player: 'Nf3', reply: 'd6' },
+  ])('keeps the learner as $side when the opponent moves first', ({ side, fen, opening, player, reply }) => {
+    const line = new AnalysisLine(fen, side);
+    expect(line.position.turn).not.toBe(side);
+    expect(line.play(opening)).toBe(true);
+    expect(line.canUndo(true)).toBe(false);
+    line.undo(true);
+    const playerFen = line.frame.fen;
+    expect(line.position.turn).toBe(side);
+    expect(line.play(player)).toBe(true);
+    expect(line.canUndo(true)).toBe(true);
+    line.undo(true);
+    expect(line.frame.fen).toBe(playerFen);
+    expect(line.play(player) && line.play(reply)).toBe(true);
+    line.undo(true);
+    expect(line.frame.fen).toBe(playerFen);
+    expect(line.canUndo(false)).toBe(true);
+    line.undo(false);
+    expect(line.frame.fen).toBe(fen);
+    expect(line.playerSide).toBe(side);
+  });
+
   it('takes back the player’s decision and engine reply together, including when starting as Black', () => {
     const line = new AnalysisLine('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
     expect(line.play('e5')).toBe(true);

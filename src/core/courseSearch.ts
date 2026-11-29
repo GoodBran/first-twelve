@@ -4,7 +4,8 @@ import { lineId, normalizeOpeningSearch } from './openingPractice.ts';
 export function indexCourses(courses: AttackingCourse[]) {
   return courses.map(course => {
     const name = normalizeOpeningSearch(course.name);
-    const text = normalizeOpeningSearch([course.name, course.eco, course.variation, course.chapter.title].join(' '));
+    const replyNames = course.chapter.replies.map(reply => [reply.eco, reply.title].join(' '));
+    const text = normalizeOpeningSearch([course.name, course.eco, course.variation, course.chapter.title, ...replyNames].join(' '));
     return { course, name, text, firstMove: lineId(course.chapter.pgn).split('~', 1)[0] };
   });
 }

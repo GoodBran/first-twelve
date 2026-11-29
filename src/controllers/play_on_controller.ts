@@ -8,7 +8,7 @@ import { makeFen } from 'chessops/fen';
 import { html, nothing, render } from 'lit-html';
 import { createRef, ref } from 'lit-html/directives/ref.js';
 import { AnalysisLine, type PlayOnSource } from '../core/playOn.ts';
-import { playerChance, positionAt, replay, sameMove } from '../core/gamePractice.ts';
+import { playerChance, positionAt, quickChallenges, replay, sameMove } from '../core/gamePractice.ts';
 import { describeMove, readPracticeMove } from '../core/openingPractice.ts';
 import { formatEvalCp } from '../core/weaknessScorer.ts';
 import type { PositionEval } from '../core/types.ts';
@@ -61,15 +61,34 @@ export default class extends Controller<HTMLElement> {
     this.enter(source);
   };
   private enter(source: PlayOnSource) {
+    if (!source.playerSide) {
+      // Older history entries have no player color. A course URL or a known
+      // challenge identifies it; older imported games must reopen from review.
+      const [, section, side] = location.pathname.split('/');
+      const challenge = section === 'practice' && quickChallenges.find(item => item.source === source.title);
+      const playerSide = section === 'openings' && (side === 'black' || side === 'white') ? side
+        : challenge ? positionAt(challenge.fen).turn : undefined;
+      if (!playerSide) {
+        history.replaceState({ ...history.state, playOn: null }, '');
+        this.dismiss();
+        return;
+      }
+      source = { ...source, playerSide };
+      history.replaceState({ ...history.state, playOn: source }, '');
+    }
     this.returnFocus = document.activeElement as HTMLElement;
     this.source = source;
-    this.line = new AnalysisLine(source.fen);
+    this.line = new AnalysisLine(source.fen, source.playerSide);
     this.engineReplies = !source.repertoireAnswers;
     this.element.hidden = false;
     document.body.classList.add('playing-on');
     this.clearDecision();
-    if (source.firstMove) this.boardMove(source.firstMove);
-    if (!source.firstMove || this.promotion) this.changed();
+    if (source.firstMove) {
+      const move = readPracticeMove(this.line.position, source.firstMove);
+      if (move?.promotion && source.firstMove.length === 4) this.promotion = source.firstMove;
+      else if (move) this.playMove(source.firstMove);
+    }
+    this.changed();
     window.scrollTo(0, 0);
     this.element.querySelector('h1')?.focus({ preventScroll: true });
   }
@@ -89,7 +108,7 @@ export default class extends Controller<HTMLElement> {
     this.returnFocus?.focus({ preventScroll: true });
   }
   private get engineTurn() {
-    return this.engineReplies && this.line!.position.turn !== positionAt(this.source!.fen).turn;
+    return this.engineReplies && !this.promotion && this.line!.position.turn !== this.line!.playerSide;
   }
   private changed() {
     window.clearTimeout(this.replyTimer);
@@ -137,7 +156,7 @@ export default class extends Controller<HTMLElement> {
         this.decision = undefined;
       }
       if (this.engineTurn && !end) {
-        const reply = evaluation.bestMoveUci;
+        const reply = (line.frames.length === 1 && this.source?.courseReply) || evaluation.bestMoveUci;
         if (!reply || !readPracticeMove(line.position, reply)) throw new Error('No legal reply');
         // Search during the reading pause. A slow search can play as soon as it finishes.
         this.replyTimer = window.setTimeout(() => {
@@ -166,18 +185,25 @@ export default class extends Controller<HTMLElement> {
   }
   private attempt(notation: string) {
     if (!this.line || this.engineTurn || this.line.result) return;
-    const fen = this.line.frame.fen;
-    if (!this.line.play(notation)) { this.feedback = 'Select a highlighted destination for your piece.'; this.draw(); return; }
+    if (this.playMove(notation)) this.changed();
+    else this.draw();
+  }
+  private playMove(notation: string) {
+    const line = this.line!, fen = line.frame.fen;
+    const learnerMove = line.position.turn === line.playerSide;
+    if (!line.play(notation)) { this.feedback = 'Select a highlighted destination for your piece.'; return false; }
     this.clearDecision();
-    if (!this.source?.repertoireAnswers) this.decision = { fen, move: notation.trim() };
-    playBoardMove(this.line.frame.san);
-    this.changed();
+    if (learnerMove && !this.source?.repertoireAnswers) this.decision = { fen, move: notation.trim() };
+    playBoardMove(line.frame.san);
+    return true;
   }
   private draw() {
     const line = this.line!, source = this.source!, pos = line.position;
-    const end = line.result, bot = this.engineTurn, playable = !end && !bot;
+    const end = line.result, bot = this.engineTurn, playable = !end && !bot && !this.promotion;
     const side = pos.turn === 'white' ? 'White' : 'Black';
-    const responseTurn = !!source.repertoireAnswers && pos.turn === positionAt(source.fen).turn && !end;
+    const player = line.playerSide === 'white' ? 'White' : 'Black';
+    const opponentPrompt = source.courseReply ? side + ' plays ' + source.courseReply + ' to start this line.' : 'Stockfish plays ' + side + ' here.';
+    const responseTurn = !!source.repertoireAnswers && pos.turn === line.playerSide && !end;
     const epd = makeFen(pos.toSetup(), { epd: true });
     const authored = responseTurn ? source.repertoireAnswers?.[epd] : undefined;
     if (responseTurn && !authored && this.evaluation?.bestMoveUci && !this.engineAnswers.has(epd)) {
@@ -188,22 +214,24 @@ export default class extends Controller<HTMLElement> {
       !responseTurn && this.evaluation?.pvUci[0] === best ? this.evaluation.pvUci.slice(0, 4) : [best]).slice(1) : [];
     const tip = continuation[0];
     const last = line.frames.length - 1;
-    const lastReply = last > 0 && this.engineReplies && pos.turn === positionAt(source.fen).turn;
+    const lastReply = last > 0 && this.engineReplies && pos.turn === line.playerSide;
     render(html`<header class="analysis-heading"><div><button class="text-button return-analysis" @click=${() => history.back()}>← ${source.returnLabel}</button>
-      <h1 tabindex="-1">${source.repertoireAnswers ? 'Study the reply' : 'Play from here'}</h1><p>${source.title}</p></div>
-      <label class="analysis-mode">Opponent<select @change=${(e: Event) => {
+      <h1 tabindex="-1">${source.repertoireAnswers ? 'Study the reply' : 'Play from here'}</h1>
+      <p>${source.title} · ${this.engineReplies ? 'Playing as ' + player : source.repertoireAnswers ? player + ' repertoire' : 'Playing both sides · ' + player + ' at the bottom'}</p></div>
+      <label class="analysis-mode">Opponent<select aria-label="Opponent" @change=${(e: Event) => {
         this.engineReplies = (e.target as HTMLSelectElement).value === 'engine'; this.clearDecision(); this.changed();
       }}><option value="engine" .selected=${this.engineReplies}>Stockfish</option><option value="self" .selected=${!this.engineReplies}>${source.repertoireAnswers ? 'Choose opponent replies' : 'Play both sides'}</option></select></label></header>
       <div class="analysis-layout"><div class="analysis-board-column"><div class="analysis-board">
         <div class="board-mount" ${ref(this.mount)} aria-label="Playable analysis board" @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
-        ${boardQuality(line.frame.grade, line.frame.squares?.[1], positionAt(source.fen).turn)}</div>
-        <div class="analysis-controls"><button class="btn small" ?disabled=${!last} @click=${() => { line.undo(this.engineReplies); this.clearDecision(); this.changed(); }}>Take back</button>
-          <button class="text-button" ?disabled=${!last} @click=${() => { this.line = new AnalysisLine(source.fen); this.clearDecision(); this.changed(); }}>Reset line</button></div></div>
+        ${boardQuality(line.frame.grade, line.frame.squares?.[1], line.playerSide)}</div>
+        <div class="analysis-controls"><button class="btn small" ?disabled=${!line.canUndo(this.engineReplies)} @click=${() => { line.undo(this.engineReplies); this.clearDecision(); this.changed(); }}>Take back</button>
+          <button class="text-button" ?disabled=${!last} @click=${() => { this.line = new AnalysisLine(source.fen, line.playerSide); this.clearDecision(); this.changed(); }}>Reset line</button></div></div>
         <aside class="analysis-coach"><div class="coach-status"><span>Position coach</span><span aria-label="White’s evaluation">${end
           ? pos.isCheckmate() ? pos.turn === 'white' ? '0–1' : '1–0' : '½–½'
           : this.evaluation ? formatEvalCp(this.evaluation.scoreCp, this.evaluation.mate) : ''}</span></div>
           <div class="coach-reading"><h2 aria-live="polite">${end || (bot ? this.failed ? 'Reply unavailable' : 'Stockfish to move' : side + ' to move')}</h2>
-          <p>${last ? html`<span class="quality-move">${line.frame.notation} ${qualityBadge(line.frame.grade, true)}</span> · ${line.frame.detail}` : 'Select a piece, then its destination. You can also drag it there.'}</p>
+          <p>${last ? html`<span class="quality-move">${line.frame.notation} ${qualityBadge(line.frame.grade, true)}</span> · ${line.frame.detail}` :
+            bot ? opponentPrompt : 'Select a piece, then its destination. You can also drag it there.'}</p>
           ${this.coaching ? html`<p class="move-assessment" role="status">
             ${lastReply ? qualityBadge(line.frames.at(-2)?.grade, true) : nothing} ${this.coaching}</p>` : nothing}
           ${this.promotion ? html`<div class="coach-hint"><h3>Promote your pawn</h3>${promotionChoices(this.promotion, move => this.attempt(move))}</div>` : nothing}
@@ -219,7 +247,7 @@ export default class extends Controller<HTMLElement> {
           ${this.feedback ? html`<p role="alert">${this.feedback}</p>` : nothing}
 
         </aside></div>`, this.element);
-    const config = { fen: line.frame.fen, orientation: positionAt(source.fen).turn, turnColor: pos.turn, check: pos.isCheck(), lastMove: line.frame.squares ?? source.lastMove,
+    const config = { fen: line.frame.fen, orientation: line.playerSide, turnColor: pos.turn, check: pos.isCheck(), lastMove: line.frame.squares ?? source.lastMove,
       drawable: { enabled: true, autoShapes: tip?.squares ? [{ orig: tip.squares[0], dest: tip.squares[1], brush: 'green' }] : [] },
       movable: { free: false, color: playable ? pos.turn : undefined, dests: playable ? chessgroundDests(pos) : new Map(),
         events: { after: (from: string, to: string) => this.boardMove(from + to) } } };

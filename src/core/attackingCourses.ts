@@ -9,6 +9,7 @@ import { courseStudyLines } from './courseStudy.ts';
 export interface OpponentReply {
   /** Number of main-line half-moves already played before the opponent deviates. */
   ply: number;
+  eco?: string;
   moves: string;
   title: string;
   note: string;
@@ -29,4 +30,4 @@ export const attackingCourses: AttackingCourse[] = [
 ];
 
 export const attackingLines = attackingCourses.flatMap(course => courseStudyLines(course).map(
-  (line): EcoEntryTuple => [course.eco, course.name + ' · ' + line.title, line.pgn]));
+  (line): EcoEntryTuple => [line.eco ?? course.eco, course.name + ' · ' + line.title, line.pgn]));

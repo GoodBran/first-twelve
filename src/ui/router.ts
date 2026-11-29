@@ -43,14 +43,14 @@ function locationChanged() {
   window.dispatchEvent(new Event(routeChange));
 }
 
-export function navigate(path: string) {
+export function navigate(path: string, state: Record<string, unknown> | null = null) {
   if (path === location.pathname + location.search + location.hash) {
     if (history.state?.playOn) history.back();
     else if (path === '/') document.getElementById('welcome-title')?.focus();
     return;
   }
   // Board overlays and mobile inspections belong to their originating entry.
-  history.pushState(null, '', path);
+  history.pushState(state, '', path);
   locationChanged();
 }
 

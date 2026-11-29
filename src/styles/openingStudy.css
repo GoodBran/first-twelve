@@ -156,7 +156,9 @@
 .critical-positions strong { font-family: var(--mono); }
 .study-lines a { grid-template-columns: minmax(9rem, auto) minmax(0, 1fr) auto; align-items: center; }
 .study-lines strong { font-family: var(--mono); font-size: .92rem; }
-.study-lines li:first-child strong { color: var(--accent); }
+.course-practice-heading { flex-wrap: wrap; }
+.course-practice-heading + .study-lines strong { color: var(--accent); }
+.course-plan-body .reply-group-heading { margin: 20px 0 8px; font-size: 1.25rem; }
 .study-lines small { white-space: nowrap; }
 /* Study titles and prompts contain case-sensitive chess notation. */
 .opening-school .study-lines h3, .opening-school .lesson-heading h1, .opening-school .lesson-content h2 { text-transform: none; }

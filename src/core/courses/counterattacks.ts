@@ -19,6 +19,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 6, eco: 'B08', title: 'Break up the Classical center',
+          moves: 'Nf3 Bg7 h3 O-O a4 e5 d5 c6 Bg5 h6',
+          note: 'Bg7 develops the bishop behind its knight and clears f8 for castling before Black challenges d4.',
+          checkpoint: { after: 8, note: '…c6 attacks the advanced d5-pawn and prepares to open the center after White has gained space.' },
+        },
+        {
+          ply: 6, eco: 'B07', title: 'Race the queenside pawns',
+          moves: 'Be3 Bg7 Nf3 O-O Qd2 c6 h4 b5 Bd3 Nbd7',
+          note: 'Bg7 prepares castling while White lines up the bishop and queen for a kingside attack.',
+          checkpoint: { after: 8, note: '…b5 uses the c6-pawn’s support to gain space toward c4 while White’s h-pawn advances on the other wing.' },
+        },
+        {
+          ply: 6, eco: 'B07', title: 'Counter the Byrne pin',
+          moves: 'Bg5 c6 Nf3 Bg7 h3 d5 e5 Ne4 Be3 Nxc3',
+          note: '…c6 prepares …d5 against e4 and leaves the b8-knight available for d7.',
+          checkpoint: { after: 8, note: 'Ne4 attacks both the bishop on g5 and the knight on c3, turning the pawn break into a double threat.' },
+        },
+        {
+          ply: 5, eco: 'B07', title: 'Chase the Czech queen',
+          moves: 'c6 f4 g6 Nf3 Qb6 h3 Na6 a4 Bg7 a5',
+          note: 'f4 supports an e5 advance before Black can use …Qa5 or …Qb6 against the center.',
+          checkpoint: { after: 10, note: 'a5 attacks the queen on b6 and gains a tempo for White’s queenside expansion.' },
+        },
+        {
+          ply: 9, title: 'Check before pushing e5',
+          moves: 'c5 Bb5+ Bd7 e5 Ng4 Bxd7+ Qxd7 d5 dxe5 h3',
+          note: 'Bb5+ makes Black answer a check before taking on d4 with the c5-pawn.',
+          checkpoint: { after: 4, note: 'e5 forks the knight on f6 and the pawn on d6 while Black’s bishop on d7 is still under pressure.' },
+        },
+        {
+          ply: 11, title: 'Dislodge the d5-knight',
+          moves: 'dxe5 fxe5 Nd5 Bc4 Nb6 Bb3 c5 dxc5 Qxd1+ Kxd1',
+          note: 'fxe5 restores the e5 wedge with an immediate attack on Nf6.',
+          checkpoint: { after: 4, note: 'Bc4 develops with tempo against the knight on d5 and points at f7 once the knight moves.' },
+        },
+        {
           ply: 10, title: 'Attack the queen from d4',
           moves: 'Bd3 c5 dxc5 dxc5 Qe2 Nc6 e5 Nh5 Be3 Nd4',
           note: 'Against the developing bishop, …c5 attacks d4 immediately and gives Black a central target.',
@@ -66,6 +102,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 21, note: 'Rfe1 brings the last rook toward the center while Black’s king is still on e8. The e4-pawn can now advance with support from behind.' },
       ],
       replies: [
+        {
+          ply: 4, eco: 'E93', title: 'Strike the broad center',
+          moves: 'c4 d6 Nc3 e5 d5 Nd7 Be2 Ngf6 Nf3 O-O',
+          note: '…d6 prepares …e5 against a white center that already includes c4, d4 and e4.',
+          checkpoint: { after: 8, note: 'Ngf6 attacks both e4 and d5, giving the knight two central targets as it develops.' },
+        },
+        {
+          ply: 4, title: 'Develop against e4',
+          moves: 'Nf3 d6 Nc3 c6 h3 Nf6 a4 O-O a5 Nbd7',
+          note: '…d6 controls e5 and clears d7, keeping both a central strike and queenside bishop development available.',
+          checkpoint: { after: 6, note: 'Nf6 attacks e4 and takes away g4 while White spends time on the flank.' },
+        },
+        {
+          ply: 6, title: 'Expand against the battery',
+          moves: 'Be3 Nf6 Qd2 O-O Nf3 c6 h3 b5 Bd3 Nbd7',
+          note: 'Nf6 hits e4 before White can comfortably arrange Qd2 and Bh6.',
+          checkpoint: { after: 8, note: '…b5 uses the support of c6 to start a queenside counterattack before White’s king has chosen a side.' },
+        },
+        {
+          ply: 5, title: 'Advance past the c-pawn',
+          moves: 'c5 d5 d6 Nf3 Nf6 Bd3 O-O O-O h6 Re1',
+          note: 'd5 gains space and keeps the c5-pawn from exchanging itself for White’s central d-pawn.',
+          checkpoint: { after: 10, note: 'Re1 adds a rook behind e4, supporting a later e5 challenge against Black’s d6-pawn.' },
+        },
+        {
+          ply: 5, title: 'Lever against the fianchetto',
+          moves: 'c6 h3 d5 e5 f6 Nf3 Nh6 Bd3 Nf7 exf6',
+          note: 'h3 denies g4 to a bishop or knight while White waits for Black’s intended …d5 break.',
+          checkpoint: { after: 10, note: 'exf6 removes the pawn that challenged e5 and attacks both e7 and the bishop on g7.' },
+        },
+        {
+          ply: 7, eco: 'B08', title: 'Exchange the king’s defender',
+          moves: 'Nf6 Be3 c6 Qd2 O-O Bh6 Bg4 O-O-O Bxf3 gxf3',
+          note: 'Be3 supports d4 and prepares to line up with Qd2 behind the h6-square.',
+          checkpoint: { after: 6, note: 'Bh6 offers to exchange the bishop on g7, with Qd2 ready to recapture on h6.' },
+        },
         {
           ply: 10, title: 'Prepare the e-pawn break',
           moves: 'Rb1 Nf6 Be2 O-O O-O Qc7 Qd2 Nbd7 Rfe1 Re8',
@@ -115,6 +187,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 2, eco: 'C47', title: 'Transpose to the Four Knights',
+          moves: 'Nc3 e5 Nf3 Nc6 d4 exd4 Nxd4 Bb4 Bg5 d5',
+          note: '…e5 claims the center and opens a line for the f8-bishop while White’s c3-knight protects e4.',
+          checkpoint: { after: 8, note: '…Bb4 pins the knight on c3 to the king on e1. White’s other knight has just recaptured on d4.' },
+        },
+        {
+          ply: 6, eco: 'B04', title: 'Drive away the e5-knight',
+          moves: 'Nf3 dxe5 Nxe5 Bf5 Qf3 e6 Bd3 f6 Bxf5 exf5',
+          note: '…dxe5 exchanges off White’s advanced pawn before the new f3-knight can consolidate its support.',
+          checkpoint: { after: 8, note: '…f6 attacks the knight on e5, forcing White to account for it during the exchange on f5.' },
+        },
+        {
+          ply: 8, title: 'Open the c-file',
+          moves: 'exd6 cxd6 Nc3 g6 h4 h5 a4 Bg7 a5 N6d7',
+          note: '…cxd6 keeps the e-pawn available to support a later …e5 break and clears the c-file for a rook.',
+          checkpoint: { after: 8, note: 'Bg7 attacks d4 along f6 and e5, adding a second front while White’s a-pawn chases the b6-knight.' },
+        },
+        {
+          ply: 3, eco: 'B02', title: 'Occupy the vacated center',
+          moves: 'Ng8 d4 d6 Nf3 dxe5 Nxe5 e6 Bd3 Nf6 O-O',
+          note: 'd4 supports the advanced e5-pawn while Black’s knight spends a second move returning to g8.',
+          checkpoint: { after: 6, note: 'Nxe5 regains the pawn and occupies an outpost from which the knight attacks f7.' },
+        },
+        {
+          ply: 9, title: 'Rebuild the e5 wedge',
+          moves: 'Bf5 Nf3 e6 Nc3 dxe5 fxe5 Nc6 Be2 Be7 O-O',
+          note: 'Nf3 supports both d4 and e5 against the pressure from the bishop on f5 and pawn on d6.',
+          checkpoint: { after: 6, note: 'fxe5 replaces the exchanged e-pawn and preserves the d4–e5 chain.' },
+        },
+        {
+          ply: 11, title: 'Chase the pinning bishop',
+          moves: 'Nc6 Be3 Bf5 Nc3 e6 Nf3 Bb4 Qb3 O-O Be2',
+          note: 'Be3 reinforces d4, the target of the newly developed c6-knight.',
+          checkpoint: { after: 8, note: 'Qb3 attacks Bb4 and defends Nc3, forcing Black to reconsider the pin.' },
+        },
+        {
           ply: 16, title: 'Chase the queen with tempo',
           moves: 'Bd3 Bxd3 Qxd3 O-O O-O Na6 a3 Nc5 Qc2 Na6',
           note: 'Bd3 offers to exchange the active f5-bishop. …Bxd3 removes that bishop from White’s attack before the center opens.',
@@ -163,6 +271,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 2, title: 'Gain time against Nc3',
+          moves: 'Nc3 d4 Nce2 e5 Ng3 Be6 Nf3 f6 Bb5+ c6',
+          note: '…d4 attacks the knight on c3 and takes space before White can build a pawn center.',
+          checkpoint: { after: 10, note: '…c6 blocks Bb5’s check and attacks the checking bishop with a pawn.' },
+        },
+        {
+          ply: 4, title: 'Challenge the d4 center',
+          moves: 'd4 Nxd5 c4 Nf6 Nf3 c5 Nc3 cxd4 Qxd4 Qxd4',
+          note: 'Nxd5 recovers the gambit pawn before White can reinforce it with c4.',
+          checkpoint: { after: 8, note: '…cxd4 removes the central pawn and attacks Nc3, obliging White to deal with two threats at once.' },
+        },
+        {
+          ply: 4, title: 'Clear the c-file',
+          moves: 'Nf3 Nxd5 d4 e6 Be2 c5 c4 Nf6 Nc3 cxd4',
+          note: 'Nxd5 restores material and leaves the d7-square empty for Black’s queen or bishop.',
+          checkpoint: { after: 6, note: '…c5 challenges d4 before White can settle both center pawns in place.' },
+        },
+        {
+          ply: 3, title: 'Chase the Scandinavian queen',
+          moves: 'Qxd5 Nc3 Qd8 d4 Nf6 Nf3 e6 Be2 Be7 O-O',
+          note: 'Nc3 attacks Qd5 with a developing move, making Black spend time on its queen.',
+          checkpoint: { after: 4, note: 'd4 claims the center and opens the c1-bishop after the queen has returned to d8.' },
+        },
+        {
+          ply: 3, title: 'Accept the c6 gambit',
+          moves: 'c6 dxc6 Nxc6 Bc4 e5 d3 Bd6 Nd2 Nf6 Ngf3',
+          note: 'dxc6 accepts a second pawn, leaving Black to justify the offer through rapid piece development.',
+          checkpoint: { after: 4, note: 'Bc4 develops with an immediate threat against f7, the pawn Black’s king still guards alone.' },
+        },
+        {
+          ply: 9, title: 'Undermine the c5-pawn',
+          moves: 'c5 Be2 Nc6 Nc3 Qd7 d3 Bd6 Be3 O-O d4',
+          note: 'Be2 clears f1 for castling while White keeps a pawn on c4 to contest d5.',
+          checkpoint: { after: 10, note: 'd4 attacks c5 with a pawn supported by Be3, Nc3 and Nf3.' },
+        },
+        {
           ply: 8, title: 'Fork a1 and f2',
           moves: 'Be2 Nc6 Nf3 Bc5 O-O Qd7 b4 Bd4 Nc3 O-O-O',
           note: 'Be2 keeps the king ready to castle. …Nc6 adds pressure on d4 without returning the bishop to a passive square.',
@@ -210,6 +354,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 19, note: 'Rxd1 places the a1-rook on the open d-file after the queens come off. White’s pawn on c6 still attacks b7 and d7.' },
       ],
       replies: [
+        {
+          ply: 2, eco: 'C54', title: 'Counter the bishop with d5',
+          moves: 'Nf3 e5 Bc4 Bc5 c3 Nf6 d4 exd4 e5 d5',
+          note: '…e5 transposes to an open game, pairing Nc6’s defense of e5 with a clear diagonal for Bf8.',
+          checkpoint: { after: 10, note: '…d5 attacks Bc4 just as e5 attacks Nf6, giving Black a counterthreat instead of an immediate knight retreat.' },
+        },
+        {
+          ply: 4, title: 'Chase the king’s knight',
+          moves: 'exd5 Qxd5 Nf3 e5 Nc3 Bb4 Bd2 Bxc3 Bxc3 e4',
+          note: 'Qxd5 restores material and targets the white d4-pawn from the exposed queen square.',
+          checkpoint: { after: 10, note: '…e4 sends Nf3 away after Black has removed the other knight from c3.' },
+        },
+        {
+          ply: 4, title: 'Attack the advanced e-pawn',
+          moves: 'e5 Bf5 Nf3 e6 c3 f6 Bb5 Ne7 exf6 gxf6',
+          note: 'Bf5 gets the c8-bishop outside the e6 pawn chain while there is still time.',
+          checkpoint: { after: 6, note: '…f6 attacks e5, challenging the pawn that has been restricting Black’s kingside development.' },
+        },
+        {
+          ply: 3, title: 'Dislodge the Kennedy knight',
+          moves: 'e5 d5 Nce7 Ne2 d6 Nec3 c6 a4 Nf6 Na3',
+          note: 'd5 attacks Nc6 immediately, forcing Black to choose a retreat before stabilizing e5.',
+          checkpoint: { after: 6, note: 'Nec3 supports the pawn on d5 and leaves the b1-knight free to develop via a3.' },
+        },
+        {
+          ply: 5, title: 'Gain space against Nf6',
+          moves: 'Nf6 e5 Ng8 Be3 h5 Be2 h4 h3 Bf5 Nf3',
+          note: 'e5 hits the knight on f6 and preserves the d4–e5 chain.',
+          checkpoint: { after: 10, note: 'Nf3 both develops and attacks the h4-pawn that Black pushed into White’s camp.' },
+        },
+        {
+          ply: 7, title: 'Attack the knight and pawn',
+          moves: 'Ne5 Qd4 Ng6 Qxe4 Nf6 Qa4+ Bd7 Bb5 e5 dxe6',
+          note: 'Qd4 attacks Ne5 and the e4-pawn, so the knight must account for the capture behind it.',
+          checkpoint: { after: 4, note: 'Qxe4 recovers the pawn with another attack on the same knight, now on g6.' },
+        },
         {
           ply: 8, title: 'Check along the b4 diagonal',
           moves: 'Nxe4 c6 c4 Nf6 Nxf6+ exf6 Ne2 Bb4+ Bd2 Qe7',
@@ -260,6 +440,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 4, title: 'Attack the d4 support',
+          moves: 'Nc3 e6 Bd3 Nf6 a3 d6 Qe2 Be7 Nh3 c5',
+          note: '…e6 opens the kingside bishop and prepares a central challenge without blocking the bishop on b7.',
+          checkpoint: { after: 10, note: '…c5 strikes at d4, the pawn supporting White’s space in the center.' },
+        },
+        {
+          ply: 4, title: 'Open the bishop toward h2',
+          moves: 'f3 d5 Nc3 e6 Bd3 a6 exd5 exd5 Nh3 Bd6',
+          note: '…d5 attacks e4 with a pawn defended by Bb7. If the d5-pawn exchanges on e4, the bishop can see the same square.',
+          checkpoint: { after: 10, note: 'Bd6 develops toward h2 with the g1-knight already displaced to h3.' },
+        },
+        {
+          ply: 4, title: 'Take the Smith pawn',
+          moves: 'Nf3 Bxe4 Nc3 Bb7 d5 Nf6 Bc4 g6 Bg5 Bg7',
+          note: 'Bxe4 captures the offered pawn with an attack on Nf3, so White needs rapid development to justify the offer.',
+          checkpoint: { after: 6, note: 'Nf6 immediately attacks the advanced d5-pawn before White has time to protect it with c4.' },
+        },
+        {
+          ply: 3, title: 'Pressure the rim knight',
+          moves: 'Ba6 Bxa6 Nxa6 Nf3 c6 Qe2 Nc7 O-O g6 Rd1',
+          note: 'Bxa6 exchanges the attacking bishop and draws Black’s b8-knight toward the rim.',
+          checkpoint: { after: 6, note: 'Qe2 attacks Na6 along d3, c4 and b5, making the knight spend another move to return toward the center.' },
+        },
+        {
+          ply: 5, title: 'Accept the f5-pawn offer',
+          moves: 'f5 exf5 Nf6 Nf3 e6 O-O Bd6 Bg5 O-O fxe6',
+          note: 'exf5 removes the pawn that attacked e4 and gives White a potential capture onto e6.',
+          checkpoint: { after: 8, note: 'Bg5 pins Nf6 to the queen on d8 while the f5-pawn still bears on e6.' },
+        },
+        {
+          ply: 7, title: 'Open the e-file',
+          moves: 'd5 exd5 Qxd5 Nc3 Bb4 O-O Bxc3 bxc3 Nd7 Re1',
+          note: 'exd5 challenges the e6-pawn and invites a queen recapture that Nc3 can attack.',
+          checkpoint: { after: 10, note: 'Re1 places a rook on the half-open e-file with a direct attack on e6.' },
+        },
+        {
           ply: 10, title: 'Attack the e5 wedge',
           moves: 'Nbd2 Nc6 a3 Rc8 O-O Ne7 e5 Nfd5 Ne4 Ng6',
           note: 'Nbd2 adds another defender to e4 but blocks the c1-bishop. …Nc6 piles up pressure on d4.',
@@ -307,6 +523,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 18, note: '…Bxb4 recovers the pawn on b4 with a bishop facing d2. White’s a-file has opened, but the black bishop is active and material still matters.' },
       ],
       replies: [
+        {
+          ply: 4, title: 'Break the b-pawn wedge',
+          moves: 'b4 c5 b5 Nd7 d3 a6 a4 e5 g3 axb5',
+          note: '…c5 supports the advanced d4-pawn and attacks b4, making White decide the queenside tension.',
+          checkpoint: { after: 10, note: '…axb5 removes the spearhead on b5 and attacks both the a4- and c4-pawns.' },
+        },
+        {
+          ply: 4, title: 'Build a supported pawn wedge',
+          moves: 'g3 Nc6 Bg2 e5 d3 Be7 O-O h6 e3 Nf6',
+          note: 'Nc6 backs the d4-pawn and prepares a supported …e5 while White fianchettos.',
+          checkpoint: { after: 4, note: '…e5 gives d4 a second defender and frees the bishop on f8.' },
+        },
+        {
+          ply: 4, title: 'Take space on both wings',
+          moves: 'b3 Nc6 a3 e5 d3 a5 g3 f5 Bg2 Bd6',
+          note: 'Nc6 defends the pawn on d4 and prepares …e5 while White frees b2 for its bishop.',
+          checkpoint: { after: 8, note: '…f5 controls e4 and supports a future …e4 advance beside the d4 spearhead.' },
+        },
+        {
+          ply: 3, title: 'Recover c4 with a knight',
+          moves: 'dxc4 e3 Be6 Na3 Bd5 Nxc4 e6 b3 Nf6 Bb2',
+          note: 'e3 opens the f1-bishop toward c4, making the captured pawn an immediate target.',
+          checkpoint: { after: 4, note: 'Na3 adds a second attacker to c4, allowing White to recover the pawn without conceding a piece.' },
+        },
+        {
+          ply: 3, eco: 'A11', title: 'Challenge the Slav center',
+          moves: 'c6 e3 g6 d4 Bg7 Bd3 Nf6 Nc3 O-O h3',
+          note: 'e3 opens the f1-bishop and prepares d4 against Black’s c6-supported center.',
+          checkpoint: { after: 8, note: 'Nc3 adds direct pressure on d5 while supporting a later central expansion with e4.' },
+        },
+        {
+          ply: 3, eco: 'A13', title: 'Fork king and c4-pawn',
+          moves: 'e6 d4 Nf6 g3 dxc4 Qa4+ Qd7 Qxc4 Qc6 Qxc6+',
+          note: 'd4 turns the game into a Queen’s Gambit structure, with c4 already attacking d5.',
+          checkpoint: { after: 6, note: 'Qa4+ attacks the king on e8 and the pawn on c4 at the same time.' },
+        },
         {
           ply: 8, title: 'Undermine the d4 center',
           moves: 'Nxd4 e5 Nc2 Nf6 Bb2 Bd6 Be2 O-O d4 exd4',
@@ -357,6 +609,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 6, eco: 'C00', title: 'Contest the e5-square',
+          moves: 'g3 dxe4 dxe4 Bc5 Bg2 e5 Ngf3 O-O O-O Nc6',
+          note: '…dxe4 removes the white e-pawn before the kingside bishop reaches g2.',
+          checkpoint: { after: 4, note: 'Bc5 targets f2 across d4 and e3, giving the bishop an immediate role against the uncastled king.' },
+        },
+        {
+          ply: 10, eco: 'C00', title: 'Prepare the queenside bishop',
+          moves: 'Qe2 Be7 Bg2 Qc7 c3 b6 exd5 exd5 O-O O-O',
+          note: 'Be7 clears the king’s route to g8 while White’s queen stands behind e4.',
+          checkpoint: { after: 6, note: '…b6 prepares …Bb7 without blocking the c6-knight or relinquishing the d5-pawn’s central space.' },
+        },
+        {
+          ply: 14, eco: 'C00', title: 'Drive the b-pawn forward',
+          moves: 'e5 Nd7 Re1 b5 a4 b4 Nb3 a5 Bf4 h6',
+          note: 'Nd7 attacks the advanced e5-pawn from its new square and keeps the knight near the center.',
+          checkpoint: { after: 6, note: '…b4 gains space beside the white a4-pawn and takes c3 away from White’s pieces.' },
+        },
+        {
+          ply: 5, title: 'Put the rook behind e4',
+          moves: 'c5 g3 Nf6 Bg2 Nc6 Ngf3 Be7 O-O O-O Re1',
+          note: 'g3 prepares the fianchetto while White postpones a decision about the pawns on c5 and d5.',
+          checkpoint: { after: 10, note: 'Re1 places a rook behind e4 so the pawn can advance to e5 with protection.' },
+        },
+        {
+          ply: 9, eco: 'C00', title: 'Support the e5 outpost',
+          moves: 'b6 c3 Be7 Bg2 Nc6 O-O O-O e5 Nd7 d4',
+          note: 'c3 prepares d4 while Black has spent a tempo setting up the queenside bishop.',
+          checkpoint: { after: 10, note: 'd4 attacks the pawn on c5 and supports White’s advanced pawn on e5.' },
+        },
+        {
+          ply: 11, eco: 'C00', title: 'Fork from the e-file',
+          moves: 'Bd6 O-O O-O Re1 Bc7 c3 h6 d4 dxe4 Nxe4',
+          note: 'Castling takes the king away from the open center before the black bishop can exploit its line toward g3.',
+          checkpoint: { after: 10, note: 'Nxe4 regains the pawn with attacks on Nf6 and c5.' },
+        },
+        {
           ply: 16, title: 'Isolate the d4-pawn',
           moves: 'c3 a5 exd5 exd5 d4 cxd4 Nxd4 Nxd4 cxd4 Bf5',
           note: 'c3 reinforces d4 but leaves the f6-knight in place. …a5 starts supporting a further queenside advance.',
@@ -404,6 +692,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 21, note: 'gxh4 captures the invading rook after Nxh4 Rxh4. White wins the exchange, but its pawn structure is torn open and the king is still on e1.' },
       ],
       replies: [
+        {
+          ply: 2, eco: 'C33', title: 'Challenge the King’s Gambit bishop',
+          moves: 'e4 exf4 Bc4 Qh4+ Kf1 d5 Bxd5 Nf6 Nf3 Qh6',
+          note: '…exf4 accepts the transposition to the King’s Gambit, asking White to demonstrate compensation for a pawn.',
+          checkpoint: { after: 6, note: '…d5 attacks both the bishop on c4 and the pawn on e4 after the queen check has displaced the white king.' },
+        },
+        {
+          ply: 2, title: 'Check the exposed diagonal',
+          moves: 'Nc3 exf4 Nh3 Qh4+ Nf2 Nf6 e4 d5 exd5 Bd6',
+          note: '…exf4 removes the f-pawn and opens the diagonal from h4 to e1.',
+          checkpoint: { after: 4, note: 'Qh4+ forces White to address the check while the queen also attacks the knight on h3.' },
+        },
+        {
+          ply: 4, title: 'Chase the defender from f3',
+          moves: 'Nf3 dxe5 Nxe5 Bd6 Nf3 g5 d4 g4 Ne5 Bxe5',
+          note: '…dxe5 recovers one pawn and draws the f3-knight forward if White takes back.',
+          checkpoint: { after: 8, note: '…g4 drives Nf3 away from h2, the pawn on the bishop’s d6–h2 diagonal.' },
+        },
+        {
+          ply: 1, eco: 'A03', title: 'Chase the Dutch bishop',
+          moves: 'd5 e3 Bf5 g4 Bd7 g5 e5 fxe5 Qxg5 Nf3',
+          note: 'e3 protects f4 and opens a route for the king’s bishop while the d5-pawn controls e4.',
+          checkpoint: { after: 4, note: 'g4 attacks Bf5, gaining space with tempo before Black can organize the kingside.' },
+        },
+        {
+          ply: 1, title: 'Challenge the knight on d5',
+          moves: 'Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxf4 d4',
+          note: 'c4 takes control of d5 from the flank and leaves the e-pawn available for a central attack.',
+          checkpoint: { after: 8, note: 'e4 attacks Nd5 and gains room for White’s king’s bishop.' },
+        },
+        {
+          ply: 1, title: 'Gain tempi against the queen',
+          moves: 'g6 e4 d5 exd5 Bg7 Nf3 Qxd5 Nc3 Qa5 Bc4',
+          note: 'e4 builds a two-pawn kingside center and leaves d4 available if Black delays the counterstrike.',
+          checkpoint: { after: 8, note: 'Nc3 develops with an attack on Qd5, allowing White to gain time against the early queen recapture.' },
+        },
         {
           ply: 8, title: 'Trade queens with check',
           moves: 'd4 g4 Ne5 Bxe5 dxe5 Qxd1+ Kxd1 Be6 Nc3 Nc6',
@@ -453,6 +777,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 4, title: 'Develop with a queen attack',
+          moves: 'e3 Bf5 Bb2 e6 Nh4 Bg4 Nf3 Bd6 Be2 O-O',
+          note: 'Bf5 develops outside the future e6-pawn chain and aims at c2.',
+          checkpoint: { after: 6, note: 'Bg4 escapes the attack from Nh4 and threatens the white queen on d1 along f3 and e2.' },
+        },
+        {
+          ply: 6, title: 'Build the d4 wedge',
+          moves: 'c4 d4 g3 Nc6 Bg2 e5 d3 Bd6 Nbd2 O-O',
+          note: '…d4 gains space and restricts the bishop on b2 by occupying a square on its diagonal.',
+          checkpoint: { after: 6, note: '…e5 reinforces d4 and releases the f8-bishop, letting Black keep the central wedge while developing.' },
+        },
+        {
+          ply: 6, title: 'Pressure the b3-pawn',
+          moves: 'g3 Nc6 d4 Bg4 Nbd2 e6 Bg2 Qb6 c4 Bxf3',
+          note: 'Nc6 supports d4 and e5 and puts pressure on a white pawn if it advances to d4.',
+          checkpoint: { after: 8, note: 'Qb6 attacks b3, testing the pawn that vacated b2 for White’s bishop.' },
+        },
+        {
+          ply: 3, title: 'Check before striking at d5',
+          moves: 'c5 e3 Nf6 Bb2 e6 Bb5+ Bd7 Bxd7+ Qxd7 c4',
+          note: 'e3 opens the f1-bishop and keeps the option of challenging d5 with c4.',
+          checkpoint: { after: 10, note: 'c4 attacks d5 after the bishop exchange has cleared the way for a central confrontation.' },
+        },
+        {
+          ply: 3, title: 'Meet the early bishop pin',
+          moves: 'Bg4 e3 e6 Bb2 Bh5 Be2 Nd7 h3 Ngf6 d3',
+          note: 'e3 frees the f1-bishop to interpose on e2 and supports a later d4 advance.',
+          checkpoint: { after: 6, note: 'Be2 interposes between the queen and the h5-bishop, releasing Nf3 from its pin.' },
+        },
+        {
+          ply: 5, title: 'Open the long diagonal',
+          moves: 'g6 e3 Bg7 d4 O-O Nbd2 c5 dxc5 Nbd7 Be2',
+          note: 'e3 prepares d4 and opens the king’s bishop, giving White a central answer to the fianchetto.',
+          checkpoint: { after: 8, note: 'dxc5 vacates d4, clearing the b2-bishop’s line toward Nf6.' },
+        },
+        {
           ply: 8, title: 'Hit the bishop on e5',
           moves: 'Bb5+ Bd7 Bxd7+ Nbxd7 Ne5 Nxe5 Bxe5 Qd5 Bxf6 gxf6',
           note: 'Bb5+ draws …Bd7, placing another black piece between the bishop and the king while challenging the checking bishop.',
@@ -500,6 +860,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 20, note: '…Bc5 develops with an attack on Qd4. Black gains time to challenge the advanced pawn on d5 instead of letting White consolidate it.' },
       ],
       replies: [
+        {
+          ply: 6, eco: 'E12', title: 'Contest the Petrosian center',
+          moves: 'a3 Bb7 Nc3 d5 Bf4 Bd6 Bxd6 cxd6 cxd5 Nxd5',
+          note: 'Bb7 activates the bishop while a3 keeps Black’s other bishop off b4.',
+          checkpoint: { after: 10, note: 'Nxd5 recovers the pawn with an immediate attack on the knight on c3.' },
+        },
+        {
+          ply: 6, eco: 'E43', title: 'Pin the queenside knight',
+          moves: 'e3 Bb7 Nc3 Bb4 Bd3 O-O Bd2 d5 cxd5 exd5',
+          note: 'Bb7 aims at Nf3 and supports the fight for e4 without committing the d-pawn.',
+          checkpoint: { after: 4, note: 'Bb4 pins Nc3 against the king, reducing White’s practical control of e4.' },
+        },
+        {
+          ply: 6, eco: 'E43', title: 'Combine the two bishops',
+          moves: 'Nc3 Bb4 e3 O-O Bd3 Bb7 Bd2 d5 cxd5 exd5',
+          note: 'Bb4 pins the newly developed c3-knight before White can stabilize the center with e4.',
+          checkpoint: { after: 8, note: '…d5 attacks c4 while Bb4 keeps one of White’s central knights tied to e1.' },
+        },
+        {
+          ply: 7, eco: 'E15', title: 'Defend c4 with the queen',
+          moves: 'Ba6 Qc2 Bb4+ Bd2 Bxd2+ Nbxd2 d5 Bg2 O-O Ne5',
+          note: 'Qc2 protects c4 against the a6-bishop and adds pressure on h7 along the long diagonal.',
+          checkpoint: { after: 10, note: 'Ne5 attacks f7 and uncovers the g2-bishop along f3 and e4.' },
+        },
+        {
+          ply: 9, eco: 'E16', title: 'Chase the checking bishop',
+          moves: 'Bb4+ Bd2 a5 a3 Bxd2+ Qxd2 O-O O-O d6 Qe3',
+          note: 'Bd2 blocks the check and directly challenges the bishop on b4.',
+          checkpoint: { after: 4, note: 'a3 attacks Bb4 again, forcing Black to account for it even after …a5 has supported the bishop.' },
+        },
+        {
+          ply: 9, eco: 'E15', title: 'Sacrifice to open Bg2',
+          moves: 'c5 d5 exd5 Nh4 g6 O-O Bg7 Nc3 O-O Bg5',
+          note: 'd5 attacks the e6-pawn and offers to open the g2-bishop’s long diagonal.',
+          checkpoint: { after: 4, note: 'Nh4 clears f3 without recapturing on d5, uncovering the g2-bishop’s pressure on the pawn that accepted the sacrifice.' },
+        },
         {
           ply: 12, title: 'Invade the e4 outpost',
           moves: 'Nc3 d5 Ne5 a5 Bf4 Nbd7 Rc1 Nxe5 dxe5 Ne4',
@@ -550,6 +946,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 10, eco: 'E16', title: 'Strike after the knight block',
+          moves: 'Nbd2 O-O O-O Be7 b3 d5 Bb2 Nbd7 cxd5 exd5',
+          note: 'Castling gets Black’s king safe while the bishop on b4 still restricts the pinned knight on d2.',
+          checkpoint: { after: 6, note: '…d5 attacks c4 and claims the center before White can turn the bishop pair into a space advantage.' },
+        },
+        {
+          ply: 10, eco: 'E16', title: 'Attack the doubled c-pawns',
+          moves: 'Nc3 Bxc3+ bxc3 Be4 O-O Nc6 Nh4 Bxg2 Nxg2 Na5',
+          note: 'Bxc3+ forces a recapture and offers White the bishop pair in exchange for damage on the c-file.',
+          checkpoint: { after: 10, note: 'Na5 attacks the front c4-pawn, turning the structural concession from bxc3 into a concrete target.' },
+        },
+        {
+          ply: 12, eco: 'E16', title: 'Attack both advanced pawns',
+          moves: 'Nbxd2 O-O b4 Qe7 Qb1 d6 O-O Nbd7 a4 c5',
+          note: 'Castling gets the king out of the center before White can gain queenside space with b4.',
+          checkpoint: { after: 10, note: '…c5 attacks b4 and d4 together, challenging White’s expansion from the side.' },
+        },
+        {
+          ply: 5, title: 'Meet the direct Bogo check',
+          moves: 'Bb4+ Nbd2 O-O a3 Bxd2+ Qxd2 Re8 e3 d6 Be2',
+          note: 'Nbd2 blocks the bishop’s check and keeps the c1-bishop available for later development.',
+          checkpoint: { after: 4, note: 'a3 attacks the bishop on b4 and forces Black to decide whether to exchange on d2.' },
+        },
+        {
+          ply: 11, eco: 'E16', title: 'Use the liberated bishop',
+          moves: 'Be7 Nc3 d5 cxd5 exd5 O-O O-O Bf4 Nh5 Bc1',
+          note: 'Nc3 controls d5 and e4 once the bishop that could have captured on c3 has retreated.',
+          checkpoint: { after: 8, note: 'Bf4 activates the bishop that blocked on d2 and aims it at c7.' },
+        },
+        {
+          ply: 11, eco: 'E16', title: 'Chase the supported bishop',
+          moves: 'a5 a3 Bxd2+ Qxd2 O-O O-O d5 Qc2 Nbd7 cxd5',
+          note: 'a3 attacks Bb4 even though …a5 has given the bishop an extra defender.',
+          checkpoint: { after: 4, note: 'Qxd2 removes the checking bishop and attacks a5 along the diagonal through c3 and b4.' },
+        },
+        {
           ply: 16, title: 'Centralize against the f3-knight',
           moves: 'Nxe4 Bxe4 Rc1 d6 Qe3 Bb7 c5 Bd5 cxd6 Qxd6',
           note: 'After Nxe4, …Bxe4 activates the b7-bishop and immediately attacks the knight on f3.',
@@ -599,6 +1031,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 6, eco: 'E00', title: 'Develop against Qd4',
+          moves: 'Nf3 c5 cxd5 cxd4 dxe6 Bxe6 Qxd4 Nc6 Qa4 Bb4+',
+          note: '…c5 attacks d4 and invites a race between the two sides’ advancing central pawns.',
+          checkpoint: { after: 8, note: 'Nc6 attacks the white queen on d4, bringing a knight into play with tempo.' },
+        },
+        {
+          ply: 8, eco: 'E02', title: 'Chase the Catalan queen',
+          moves: 'Qa4+ Bd7 Qxc4 Bc6 Nf3 Bd5 Qd3 Be4 Qb5+ Qd7',
+          note: 'Bd7 blocks the check and attacks Qa4 along c6 and b5.',
+          checkpoint: { after: 6, note: 'Bd5 attacks the queen on c4 and the knight on f3, continuing the bishop’s pursuit down the diagonal.' },
+        },
+        {
+          ply: 8, eco: 'E02', title: 'Capture the undefended d-pawn',
+          moves: 'Qc2 Qxd4 Be3 Qd7 Nf3 Nc6 Qxc4 Nd5 Bd2 Be7',
+          note: 'Qxd4 exploits the queen’s departure from d1 to take the newly undefended central pawn.',
+          checkpoint: { after: 8, note: 'Nd5 attacks the bishop on e3, giving Black a developing tempo after White recovers c4.' },
+        },
+        {
+          ply: 5, eco: 'E00', title: 'Challenge the checking bishop',
+          moves: 'Bb4+ Bd2 a5 Bg2 d5 a3 Bxd2+ Nxd2 O-O Qc2',
+          note: 'Bd2 blocks the check with an attack on Bb4, leaving the queenside knight free to recapture if needed.',
+          checkpoint: { after: 6, note: 'a3 attacks the b4-bishop again before White decides how to develop the b1-knight.' },
+        },
+        {
+          ply: 7, eco: 'E06', title: 'Remove the central knight',
+          moves: 'Be7 Nf3 O-O O-O Nc6 Ne5 Nxe5 dxe5 Ng4 e4',
+          note: 'Nf3 develops toward e5 while keeping the g2-bishop ready for a later opening of the long diagonal.',
+          checkpoint: { after: 8, note: 'dxe5 recovers the knight and attacks Nf6, gaining a tempo for the second e-pawn to advance.' },
+        },
+        {
+          ply: 9, title: 'Bring both knights toward c4',
+          moves: 'a6 Ne5 c5 Na3 cxd4 Naxc4 Bc5 O-O Nd5 e3',
+          note: 'Ne5 uncovers Bg2 and attacks the extra c4-pawn with a knight.',
+          checkpoint: { after: 6, note: 'Naxc4 recovers the pawn with the queenside knight while the other knight stays active on e5.' },
+        },
+        {
           ply: 10, title: 'Recapture toward the center',
           moves: 'Nc3 Bb4 O-O O-O Qa4 Bd7 Ne5 Bxc3 Nxd7 Qxd7',
           note: 'After Nc3, …Bb4 pins the new knight to e1 while Black still holds the extra c4-pawn.',
@@ -646,6 +1114,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 22, note: '…g6 attacks Qh5 and blocks its diagonal to f7. White keeps pressure on the kingside with Qg4.' },
       ],
       replies: [
+        {
+          ply: 4, eco: 'D10', title: 'Challenge the Exchange bishop',
+          moves: 'cxd5 cxd5 Nc3 Nf6 Nf3 Nc6 Bf4 e6 e3 Bd6',
+          note: '…cxd5 restores a pawn on d5 and clears the c-file for Black’s heavy pieces.',
+          checkpoint: { after: 10, note: 'Bd6 challenges Bf4 directly, offering to exchange the active bishop before it can influence e5.' },
+        },
+        {
+          ply: 6, eco: 'D11', title: 'Fianchetto in the quiet Slav',
+          moves: 'e3 g6 Qb3 Bg7 Nc3 O-O h3 a5 cxd5 cxd5',
+          note: '…g6 prepares a kingside fianchetto with Black’s c6-pawn still supporting d5.',
+          checkpoint: { after: 10, note: '…cxd5 replaces the d5-pawn and opens the c-file after White chooses to exchange.' },
+        },
+        {
+          ply: 8, eco: 'D19', title: 'Attack the pinned c3-knight',
+          moves: 'a4 Bf5 e3 e6 Bxc4 Bb4 O-O Ne4 Nxe4 Bxe4',
+          note: 'Bf5 develops the light bishop before …e6 blocks its diagonal, while White spends a tempo discouraging …b5.',
+          checkpoint: { after: 8, note: 'Ne4 adds a second attacker to Nc3 beside Bb4 and puts f2 under pressure.' },
+        },
+        {
+          ply: 7, title: 'Take space against …a6',
+          moves: 'a6 c5 Nbd7 Bf4 Nh5 Bd2 e5 dxe5 Nxc5 Na4',
+          note: 'c5 secures queenside space and takes b6 away before Black’s b-pawn can expand.',
+          checkpoint: { after: 10, note: 'Na4 attacks the knight that recovered the c5-pawn and gives White a chance to gain another tempo.' },
+        },
+        {
+          ply: 7, eco: 'D43', title: 'Attack f7 in the Anti-Moscow',
+          moves: 'e6 Bg5 h6 Bh4 dxc4 e4 g5 Bg3 b5 Ne5',
+          note: 'Bg5 pins Nf6 to the queen along e7, starting a direct fight over the e4-square.',
+          checkpoint: { after: 10, note: 'Ne5 attacks c4, c6 and f7 at once while the white bishop remains active on g3.' },
+        },
+        {
+          ply: 7, title: 'Activate Bf4 before e3',
+          moves: 'g6 cxd5 cxd5 Bf4 Bg7 e3 Nc6 Be2 O-O O-O',
+          note: 'cxd5 exchanges the central pawn before the black bishop reaches g7.',
+          checkpoint: { after: 4, note: 'Bf4 gets the bishop outside the pawn chain before e3 would block its route from c1.' },
+        },
         {
           ply: 10, title: 'Drive the c3-knight away',
           moves: 'Be2 e6 a4 b4 e5 Nd5 Ne4 Ba6 O-O Be7',
@@ -696,6 +1200,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 8, eco: 'D45', title: 'Exchange the e4 break',
+          moves: 'e3 Bd6 Bd3 O-O O-O Nbd7 e4 dxe4 Nxe4 Nxe4',
+          note: 'Bd6 aims at h2 while supporting a central fight over e5.',
+          checkpoint: { after: 8, note: '…dxe4 takes the newly advanced pawn with attacks on both Nf3 and Bd3.' },
+        },
+        {
+          ply: 8, eco: 'D43', title: 'Hold c4 with tempo',
+          moves: 'g3 dxc4 Bg2 b5 Ne5 a6 Nxc6 Qb6 Nxb8 Bb7',
+          note: '…dxc4 wins a pawn immediately and clears d5 before the g2-bishop enters the game.',
+          checkpoint: { after: 8, note: 'Qb6 attacks the invasive knight on c6 and the pawn on d4, forcing White to account for both threats.' },
+        },
+        {
+          ply: 10, title: 'Pin before defending b5',
+          moves: 'e3 b5 a4 Bb4 Be2 Nbd7 O-O a5 Nd2 O-O',
+          note: '…b5 reinforces the pawn on c4 while White has spent a tempo on e3 instead of e4.',
+          checkpoint: { after: 4, note: 'Bb4 pins the c3-knight against e1, making it harder for White to attack the queenside pawn chain.' },
+        },
+        {
+          ply: 9, eco: 'D43', title: 'Break the g5 support',
+          moves: 'h6 Bh4 dxc4 e4 g5 Bg3 b5 Ne5 h5 h4',
+          note: 'Bh4 keeps the pin on Nf6 and leaves White ready for the Anti-Moscow pawn sacrifice after …dxc4.',
+          checkpoint: { after: 10, note: 'h4 challenges the g5-pawn directly, giving White an opening on the kingside while Black holds material on c4.' },
+        },
+        {
+          ply: 9, eco: 'D52', title: 'Take the bishop with tempo',
+          moves: 'Nbd7 e3 Be7 Bd3 h6 Bh4 O-O O-O Nh5 Bxe7',
+          note: 'e3 opens the f1-bishop and supplies d4 with a pawn defender against pressure from the black knights.',
+          checkpoint: { after: 10, note: 'Bxe7 removes the bishop and attacks the queen on d8 and the rook on f8.' },
+        },
+        {
+          ply: 11, title: 'Recover the gambit pawn',
+          moves: 'Nbd7 Bxc4 Be7 O-O h6 Bh4 O-O Bb3 Nh7 Bxe7',
+          note: 'Bxc4 recovers the pawn and activates the king’s bishop now that Black has delayed …b5.',
+          checkpoint: { after: 6, note: 'Bh4 keeps pressure on Nf6 and stays on the same diagonal as Be7, allowing White to exchange the bishops if the knight moves.' },
+        },
+        {
           ply: 16, title: 'Trade for the g3-bishop',
           moves: 'Bg3 Nh5 Be2 Nxg3 hxg3 Be7 Ne4 Kf8 b3 cxb3',
           note: 'Bg3 saves the bishop without sacrificing. …Nh5 attacks it again and makes use of the space gained by …g5.',
@@ -743,6 +1283,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 25, note: 'c5 attacks from the other wing and prepares c6 or d6. White’s c- and d-pawns have both reached the fifth rank while Black’s e-pawn has reached the fourth.' },
       ],
       replies: [
+        {
+          ply: 2, eco: 'A83', title: 'Accept the Staunton Gambit',
+          moves: 'e4 fxe4 Nc3 Nf6 Bg5 Nc6 d5 Ne5 Qd4 Nf7',
+          note: '…fxe4 takes the offered pawn, forcing White to generate activity before Black consolidates e4.',
+          checkpoint: { after: 10, note: 'Nf7 attacks Bg5 while bringing the knight back toward its exposed king.' },
+        },
+        {
+          ply: 2, eco: 'A80', title: 'Chase the Hopton bishop',
+          moves: 'Bg5 h6 Bh4 g5 e3 Nf6 Bg3 e6 Nc3 d5',
+          note: '…h6 attacks Bg5, asking White to commit the bishop before Black decides how to develop.',
+          checkpoint: { after: 4, note: '…g5 gains a second tempo against the same bishop on h4, at the cost of loosening Black’s own kingside.' },
+        },
+        {
+          ply: 2, eco: 'A80', title: 'Target d5 by fianchetto',
+          moves: 'Nc3 Nf6 Bf4 e6 a3 Be7 e3 b6 d5 Bb7',
+          note: 'Nf6 reinforces e4 against the knight on c3 and keeps the c8-bishop’s options open.',
+          checkpoint: { after: 10, note: 'Bb7 brings the bishop onto the long diagonal with a direct attack on the advanced pawn on d5.' },
+        },
+        {
+          ply: 3, eco: 'A81', title: 'Open the h-file early',
+          moves: 'g6 h4 Bg7 h5 Nc6 Nf3 d5 Bg2 Bf6 c4',
+          note: 'h4 prepares h5 against Black’s fianchetto before the knight has reached f6.',
+          checkpoint: { after: 4, note: 'h5 makes contact with g6, threatening a capture that could open the h-file for the rook.' },
+        },
+        {
+          ply: 5, eco: 'A90', title: 'Challenge the Stonewall bishop',
+          moves: 'e6 c4 d5 Nc3 Bd6 Qd3 c6 Nh3 Nbd7 Bf4',
+          note: 'c4 attacks the central dark squares and prepares to challenge a black pawn on d5.',
+          checkpoint: { after: 10, note: 'Bf4 offers to exchange the active bishop on d6, an important attacker against White’s kingside.' },
+        },
+        {
+          ply: 13, eco: 'A88', title: 'Break against the Leningrad center',
+          moves: 'c6 Qc2 Qe8 b4 e5 dxe5 dxe5 e4 f4 b5',
+          note: 'Qc2 supports e4 and puts the queen on the same diagonal as the advanced f5-pawn.',
+          checkpoint: { after: 10, note: 'b5 attacks c6, creating queenside contact while Black’s f-pawn is tied up in a kingside attack.' },
+        },
         {
           ply: 14, title: 'Attack the rook on d1',
           moves: 'Qb3 Ne4 Rd1 h6 Qc2 Nxc3 bxc3 Qe8 c5 Qf7',
@@ -792,6 +1368,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 4, eco: 'A32', title: 'Contest d4 with …d5',
+          moves: 'Nf3 cxd4 Nxd4 e6 Nc3 d5 e3 Be7 cxd5 Nxd5',
+          note: '…cxd4 captures immediately, preventing White from gaining space with a later d5 push.',
+          checkpoint: { after: 6, note: '…d5 attacks c4, forcing White to decide whether to exchange the pawn or allow Black to do so.' },
+        },
+        {
+          ply: 12, eco: 'A65', title: 'Check along the vacated diagonal',
+          moves: 'f3 Bg7 Bd3 a6 a4 Nh5 Nge2 Qh4+ g3 Qh3',
+          note: 'Bg7 develops behind Nf6 while the white f-pawn on f3 has weakened the diagonal toward e1.',
+          checkpoint: { after: 8, note: 'Qh4+ checks the king along g3 and f2, the diagonal exposed when White advanced its f-pawn.' },
+        },
+        {
+          ply: 12, eco: 'A70', title: 'Chase the d3-bishop',
+          moves: 'Nf3 a6 h3 b5 Bd3 Bg7 Bf4 O-O O-O c4',
+          note: '…a6 prepares …b5 as White develops the knight to f3 instead of committing its f-pawn.',
+          checkpoint: { after: 10, note: '…c4 attacks Bd3, gaining time to advance the queenside majority.' },
+        },
+        {
+          ply: 5, eco: 'A56', title: 'Open a second front',
+          moves: 'e5 Nc3 d6 e4 a6 Be2 Be7 g3 Nbd7 h4',
+          note: 'Nc3 supports the advanced d5-pawn and prepares e4 against the Czech Benoni center.',
+          checkpoint: { after: 10, note: 'h4 gains kingside space while the d5–e4 chain keeps the central pawn structure closed.' },
+        },
+        {
+          ply: 5, eco: 'A57', title: 'Use the Benko outpost',
+          moves: 'b5 cxb5 a6 Nc3 axb5 e4 b4 Nb5 d6 Bc4',
+          note: 'cxb5 accepts the Benko pawn offer and draws the a-pawn forward if Black wants immediate compensation.',
+          checkpoint: { after: 8, note: 'Nb5 turns the attack on Nc3 into an invasion that pressures c7 and d6.' },
+        },
+        {
+          ply: 9, eco: 'A60', title: 'Restrain the Snake Benoni break',
+          moves: 'Bd6 e4 O-O Bd3 Re8 f3 a6 a4 Bc7 Nge2',
+          note: 'e4 supports the d5-pawn and controls f5, making room for White’s king’s bishop to develop on d3.',
+          checkpoint: { after: 8, note: 'a4 restrains …b5 while the d6-bishop obstructs Black’s own d-pawn.' },
+        },
+        {
           ply: 14, title: 'Attack f4 from e5',
           moves: 'Be2 O-O Nf3 Re8 e5 Nfd7 O-O dxe5 Ng5 e4',
           note: 'Against Be2, …O-O secures the king before White can issue the check on b5.',
@@ -839,6 +1451,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 19, note: 'e5 challenges d6. …Nxe5 lets the d7-knight eliminate the advanced pawn while uncovering d7 again.' },
       ],
       replies: [
+        {
+          ply: 6, title: 'Exchange the declined gambit pawn',
+          moves: 'Nf3 bxc4 Nc3 d6 e4 g6 Bxc4 Bg7 O-O O-O',
+          note: '…bxc4 removes the c4-pawn and makes White spend time regaining the pawn on c4.',
+          checkpoint: { after: 4, note: '…d6 controls e5 and opens the c8-bishop while White is still arranging the recapture.' },
+        },
+        {
+          ply: 8, title: 'Recover the returned pawn',
+          moves: 'b6 Qxb6 Nc3 d6 e4 g6 Nf3 Bg7 e5 dxe5',
+          note: 'Qxb6 takes the pawn White has offered back and immediately eyes b2 along the b-file.',
+          checkpoint: { after: 10, note: '…dxe5 removes the pawn attacking Nf6 and forces White to deal with the central exchange.' },
+        },
+        {
+          ply: 8, eco: 'A58', title: 'Strike before recapturing on a6',
+          moves: 'bxa6 e6 dxe6 fxe6 e3 Be7 Nf3 Nxa6 Bd2 O-O',
+          note: '…e6 attacks d5, creating a central counterthreat while White’s extra pawn remains stranded on a6.',
+          checkpoint: { after: 8, note: 'Nxa6 recovers the corner pawn with a developing move and leaves the a-file open for the rook.' },
+        },
+        {
+          ply: 7, title: 'Secure the extra b-pawn',
+          moves: 'g6 Nc3 Bg7 e4 O-O a4 d6 Be2 a6 Nf3',
+          note: 'Nc3 supports both b5 and d5 while developing the knight toward the center.',
+          checkpoint: { after: 6, note: 'a4 gives the b5-pawn another defender, making it harder for Black to recover the gambit pawn.' },
+        },
+        {
+          ply: 9, title: 'Open the e-file with tempo',
+          moves: 'e6 e4 axb5 Bxb5 Ba6 Bxa6 Nxa6 Nf3 Qb8 dxe6',
+          note: 'e4 supports d5 and opens the f1-bishop’s route to b5 if Black’s a-pawn captures there.',
+          checkpoint: { after: 10, note: 'dxe6 removes the pawn that challenged d5 and creates simultaneous threats to d7 and f7.' },
+        },
+        {
+          ply: 11, title: 'Recover b5 with check',
+          moves: 'd6 Bxb5+ Bd7 Bc4 g6 Nf3 Bg7 a4 O-O h3',
+          note: 'Bxb5+ takes the queenside pawn while checking the king along c6 and d7.',
+          checkpoint: { after: 4, note: 'Bc4 preserves the bishop after …Bd7 interposes and reinforces White’s advanced d5-pawn.' },
+        },
         {
           ply: 10, title: 'Check and chase the knight',
           moves: 'Nxb5 e6 dxe6 Qa5+ Nc3 fxe6 Nf3 d5 e3 Be7',
@@ -889,6 +1537,42 @@ export const counterattacks: AttackingCourse[] = [
       ],
       replies: [
         {
+          ply: 6, title: 'Clear the central pawn chain',
+          moves: 'e3 Nf6 Nf3 Nc6 Be2 cxd4 exd4 dxc4 O-O Be7',
+          note: 'Nf6 develops against e4 before the central exchanges determine which side will have an isolated pawn.',
+          checkpoint: { after: 6, note: '…cxd4 removes White’s d-pawn and attacks both Nc3 and e3, prompting the e-pawn to recapture.' },
+        },
+        {
+          ply: 6, title: 'Drive both white knights',
+          moves: 'Nf3 cxd4 Nxd4 e5 Ndb5 d4 Nd5 Na6 e3 Nf6',
+          note: '…cxd4 removes the d4-pawn with an attack on Nc3, inviting Nxd4 from the other knight.',
+          checkpoint: { after: 6, note: '…d4 attacks Nc3 just after …e5 has driven the other knight away from d4.' },
+        },
+        {
+          ply: 6, title: 'Open the d-file with check',
+          moves: 'dxc5 Nf6 cxd5 Bxc5 dxe6 Qxd1+ Nxd1 Bxe6 e3 Nc6',
+          note: 'Nf6 develops a piece first, leaving Bf8 free to recapture the white pawn on c5.',
+          checkpoint: { after: 6, note: 'Qxd1+ exploits the d-file cleared by the pawn exchanges and forces White to answer the check.' },
+        },
+        {
+          ply: 7, title: 'Pin the Tarrasch knight',
+          moves: 'exd5 Nf3 Nf6 Bg5 Be7 dxc5 O-O e3 Qa5 a3',
+          note: 'Nf3 controls d4 and prepares rapid development against Black’s central d5- and c5-pawns.',
+          checkpoint: { after: 4, note: 'Bg5 pins Nf6 against Qd8, restricting a defender of d5 before White takes on c5.' },
+        },
+        {
+          ply: 9, title: 'Trade queens on b5',
+          moves: 'exd5 Qxd5 Qb6 Qb5+ Qxb5 Nxb5 Na6 e3 Nf6 Nf3',
+          note: 'Qxd5 recovers the central pawn with threats along the d-file and toward b7.',
+          checkpoint: { after: 4, note: 'Qb5+ answers the attack from Qb6 with check, inviting a queen exchange that Nc3 can complete.' },
+        },
+        {
+          ply: 13, title: 'Force the king to recapture',
+          moves: 'Nf6 Qxd8+ Kxd8 Bd2 Nb4 Rc1 Bf5 Nf3 Bc5 e3',
+          note: 'Qxd8+ exchanges the attacked queen and draws the black king onto d8, eliminating castling rights.',
+          checkpoint: { after: 6, note: 'Rc1 guards c2 against the b4-knight’s fork and keeps the rook off the exposed a1-square.' },
+        },
+        {
           ply: 8, title: 'Develop against the queen',
           moves: 'Qa4+ Bd7 Qxd4 exd5 Qxd5 Nf6 Qb3 Be6 Qxb7 Nbd7',
           note: 'Qa4+ interrupts the attack on Nc3. …Bd7 blocks the check and attacks the queen down the d7–a4 diagonal.',
@@ -936,6 +1620,42 @@ export const counterattacks: AttackingCourse[] = [
         { ply: 17, note: 'Bxf6 removes the knight defending the kingside. Black must choose a pawn or knight recapture and reassess the pressure from Bd3 and Qb3.' },
       ],
       replies: [
+        {
+          ply: 4, title: 'Drive Nf3 from the center',
+          moves: 'Nf3 Nbd7 Nc3 e5 g3 c6 Bg2 e4 Nh4 Nb6',
+          note: 'Nbd7 supports a central …e5 break without committing the f8-bishop.',
+          checkpoint: { after: 8, note: '…e4 attacks Nf3 and gains space against the white king’s wing.' },
+        },
+        {
+          ply: 6, title: 'Challenge the f3 setup',
+          moves: 'f3 e5 d5 Bc8 e4 Be7 Nge2 Nh5 Be3 Nd7',
+          note: '…e5 immediately challenges d4 while the pawn on f3 has taken the natural square of White’s g1-knight.',
+          checkpoint: { after: 8, note: 'Nh5 vacates f6 for the f-pawn and prepares the central lever …f5 against e4.' },
+        },
+        {
+          ply: 6, title: 'Challenge the fianchetto center',
+          moves: 'g3 e6 Bg2 d5 Nf3 c6 O-O Be7 Nh4 Bg6',
+          note: '…e6 clears the f8-bishop’s diagonal and supports a pawn advance from d6 to d5.',
+          checkpoint: { after: 4, note: '…d5 attacks c4, using the newly placed e6-pawn as support.' },
+        },
+        {
+          ply: 5, eco: 'A54', title: 'Pressure e5 with development',
+          moves: 'e5 Nf3 exd4 Nxd4 d5 e3 Be7 cxd5 Nxd5 Bd2',
+          note: 'Nf3 attacks the pawn on e5 and adds a defender to White’s central d4-pawn.',
+          checkpoint: { after: 4, note: 'Nxd4 restores material and centralizes with control over c6 and e6.' },
+        },
+        {
+          ply: 5, title: 'Gain space against Ne5',
+          moves: 'Nbd7 Nf3 e5 g3 c6 Qc2 exd4 Nxd4 Ne5 e4',
+          note: 'Nf3 supports d4 before Black can use the d7-knight to back …e5.',
+          checkpoint: { after: 10, note: 'e4 claims space beside c4 and controls f5 and d5 while the white knight remains active on d4.' },
+        },
+        {
+          ply: 5, title: 'Exchange the active bishop',
+          moves: 'c6 Nf3 d5 Bf4 e6 e3 Bd6 Bxd6 Qxd6 Bd3',
+          note: 'Nf3 supports d4 and leaves the c1-bishop free to develop outside a future pawn chain.',
+          checkpoint: { after: 8, note: 'Bxd6 removes the bishop that challenged Bf4 and lures the queen to d6 before White develops with Bd3.' },
+        },
         {
           ply: 8, title: 'Anchor the h5-knight',
           moves: 'Qb3 Qc8 Nxe4 Nxe4 g4 Nf6 g5 Nh5 Be2 g6',

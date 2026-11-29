@@ -4,14 +4,17 @@ import { makeUci } from 'chessops/util';
 import type { SquareName } from 'chessops/types';
 import { positionAt, replay } from './gamePractice.ts';
 import { describeMove, readPracticeMove } from './openingPractice.ts';
-import type { PositionEval } from './types.ts';
+import type { Color, PositionEval } from './types.ts';
 import { gradeMove, type MoveQuality } from './moveQuality.ts';
 
 export interface PlayOnSource {
   fen: string;
+  playerSide: Color;
   title: string;
   returnLabel: string;
   firstMove?: string;
+  /** The opponent move that defines a selected branch at its starting position. */
+  courseReply?: string;
   lastMove?: [SquareName, SquareName];
   repertoireAnswers?: Record<string, { san: string; note: string }>;
 }
@@ -22,7 +25,7 @@ export function openPlayOn(source: PlayOnSource) {
 
 export class AnalysisLine {
   readonly frames: (ReturnType<typeof replay>[number] & { uci?: string; evaluation?: PositionEval; grade?: MoveQuality })[];
-  constructor(fen: string) { this.frames = replay(fen, []); }
+  constructor(fen: string, readonly playerSide: Color = positionAt(fen).turn) { this.frames = replay(fen, []); }
   get frame() { return this.frames[this.frames.length - 1]; }
   get position() { return positionAt(this.frame.fen); }
   get result(): string {
@@ -47,10 +50,12 @@ export class AnalysisLine {
     this.frames.push({ ...next, uci, grade: gradeMove(this.frame.fen, uci, this.frame.evaluation) });
     return true;
   }
+  canUndo(engineReplies: boolean) {
+    return this.frames.length > 1 && (!engineReplies || this.frames.length > 2 || positionAt(this.frames[0].fen).turn === this.playerSide);
+  }
   undo(engineReplies: boolean) {
-    if (this.frames.length < 2) return;
-    const userSide = positionAt(this.frames[0].fen).turn;
+    if (!this.canUndo(engineReplies)) return;
     this.frames.pop();
-    if (engineReplies && this.frames.length > 1 && this.position.turn !== userSide) this.frames.pop();
+    if (engineReplies && this.frames.length > 1 && this.position.turn !== this.playerSide) this.frames.pop();
   }
 }
