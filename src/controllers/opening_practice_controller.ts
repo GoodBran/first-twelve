@@ -29,7 +29,7 @@ import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
 type Shelf = 'courses' | 'library' | 'repertoire';
 const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', repertoire: 'My repertoire' };
-const modes: Record<StudyMode, string> = { study: 'Study', guided: 'Guided practice', recall: 'Recall test' };
+const modes: Record<StudyMode, string> = { guided: 'Guided', recall: 'Test' };
 const sideName = (color: Color) => color === 'white' ? 'White' : 'Black';
 const moveLabel = (ply: number, san: string) => Math.floor(ply / 2) + 1 + (ply % 2 ? '… ' : '. ') + san;
 const PAGE = 16;
@@ -51,6 +51,7 @@ export default class extends Controller {
   private referenceChapters = new Map<string, OpeningChapter>();
   private lessons = new Map<string, { course: AttackingCourse; line: CourseStudyLine }>();
   private lesson?: CourseStudyLine;
+  private notePly?: number;
   private replyPly?: number;
   private loading?: Promise<void>;
   private notebook = new OpeningNotebook();
@@ -60,7 +61,7 @@ export default class extends Controller {
   private shelf: Shelf = 'courses';
   private query = '';
   private page = 0;
-  private mode: StudyMode = 'study';
+  private mode: StudyMode = 'guided';
   private mixedIds: string[] = [];
   private assisted = new Set<number>();
   private hint = false;
@@ -75,6 +76,8 @@ export default class extends Controller {
     window.addEventListener(routeChange, this.route);
     window.addEventListener('storage', this.storageChanged);
     window.addEventListener('keydown', this.keydown);
+    window.addEventListener('play-on:open', this.pauseReply);
+    window.addEventListener('popstate', this.returnFromPlay);
     void this.route();
   }
 
@@ -83,6 +86,8 @@ export default class extends Controller {
     window.removeEventListener(routeChange, this.route);
     window.removeEventListener('storage', this.storageChanged);
     window.removeEventListener('keydown', this.keydown);
+    window.removeEventListener('play-on:open', this.pauseReply);
+    window.removeEventListener('popstate', this.returnFromPlay);
     this.releaseBoard();
   }
 
@@ -95,6 +100,7 @@ export default class extends Controller {
     this.mixedIds = [];
     this.promotion = '';
     this.replyPly = undefined;
+    this.notePly = undefined;
     window.clearTimeout(this.replyTimer);
     this.board?.destroy();
     this.board = undefined;
@@ -102,6 +108,12 @@ export default class extends Controller {
     this.course = undefined;
     this.lesson = undefined;
   }
+
+  private pauseReply = () => { window.clearTimeout(this.replyTimer); };
+  private returnFromPlay = () => {
+    if (history.state?.playOn) this.pauseReply();
+    else if (this.practice) this.updateLesson();
+  };
 
   private storageChanged = (event: StorageEvent) => {
     if (event.key && !event.key.startsWith(progressPrefix)) return;
@@ -182,15 +194,23 @@ export default class extends Controller {
         }
         this.practice = new LinePractice(line, this.side, this.lesson?.startPly);
         const checkpoint = this.notebook.get(this.side, line.id)?.checkpoint;
-        this.mode = action === 'at' || action === 'replies' ? 'study' : action === 'test' ? 'recall' : checkpoint?.mode ?? 'study';
+        const reviewingResult = checkpoint?.mode === 'recall' && checkpoint.ply === line.plies && checkpoint.notePly !== undefined;
+        const referenceLink = action === 'at' || (action === 'replies' && !reviewingResult);
+        this.mode = action === 'test' ? 'recall' : referenceLink ? 'guided' : checkpoint?.mode ?? 'guided';
         const mix = history.state?.openingMix;
         if (this.mode === 'recall' && this.course && Array.isArray(mix) && mix.length === 3 && mix.includes(line.id) &&
           mix.every(id => this.lessons.get(id)?.course === this.course && this.lessons.get(id)?.line.learner === this.side)) {
           this.mixedIds = mix;
         }
-        this.practice.seek(action === 'at' ? Number(branchPly) : action === 'test' ? 0 : checkpoint?.ply ?? 0);
+        const resume = action !== 'test' && checkpoint?.mode === this.mode ? checkpoint : undefined;
+        this.practice.seek(resume?.ply ?? 0);
         const start = this.practice.startPly;
-        this.assisted = new Set(action ? [] : checkpoint?.assisted.filter(ply => ply >= start && ply < line.plies));
+        const legacyStart = start > 0 && resume?.ply === 0 && resume.notePly === start;
+        const notePly = action === 'at' ? Number(branchPly) : legacyStart ? undefined : resume?.notePly;
+        if ((this.mode === 'guided' || !this.practice.next) && notePly !== undefined && Number.isInteger(notePly)) {
+          this.notePly = Math.max(start, Math.min(line.plies, notePly));
+        }
+        this.assisted = new Set(resume?.assisted.filter(ply => ply >= start && ply < line.plies));
         this.hint = false;
         this.feedback = '';
         if (this.course && action === 'replies') {
@@ -270,8 +290,8 @@ export default class extends Controller {
       <div class="course-plan-body"><div class="school-section-heading course-practice-heading"><h2>Your study lines</h2>
         <div class="lesson-actions">
         <a class="btn primary small" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${next ? progress ? 'Continue line' :
-          next.opponentMove ? 'Study next line' : 'Study main line' : 'Review main line'}</a>
-        <button class="btn small" @click=${() => this.startMixedReplies(course)}>Practice 3 mixed replies</button></div></div>
+          next.opponentMove ? 'Start next line' : 'Start main line' : 'Review main line'}</a>
+        <button class="btn small" @click=${() => this.startMixedReplies(course)}>Test 3 mixed replies</button></div></div>
       ${this.lineRows([chapter])}
       ${earlier.length ? html`<h2 class="reply-group-heading">Earlier opponent choices</h2>${this.lineRows(earlier)}` : nothing}
       ${later.length ? html`<h2 class="reply-group-heading">Replies in the main variation</h2>${this.lineRows(later)}` : nothing}
@@ -357,7 +377,7 @@ export default class extends Controller {
           <a class="course-entry" href=${courseUrl(course, this.side)}>
             ${this.diagram(course)}<div><h3>${course.name}</h3><p>${course.chapter.title}</p></div></a>
           <div class="course-footer"><a href=${lineUrl(lesson?.pgn ?? course.chapter.pgn, this.side)}
-            aria-label=${lesson ? 'Study ' + lesson.title : course.name + ' main line'}>${lesson ? 'Study ' + lesson.title : 'Main line'}</a>
+            aria-label=${lesson ? 'Practice ' + lesson.title : course.name + ' main line'}>${lesson ? 'Practice ' + lesson.title : 'Main line'}</a>
             <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small></div></article>`;
       })}</div>` : html`<div class="school-message"><h3>No matching courses</h3>
         <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderShelf();
@@ -405,9 +425,9 @@ export default class extends Controller {
   private checkpoint(finished = false) {
     const p = this.practice!;
     this.notebook.update(this.side, p.line.id, entry => {
-      entry.checkpoint = { mode: this.mode, ply: p.ply, assisted: [...this.assisted] };
-      if (finished && this.mode === 'study') entry.studied = true;
-      if (finished && this.mode !== 'study') finishDrill(entry, this.mode, this.assisted.size > 0, Date.now());
+      entry.checkpoint = { mode: this.mode, ply: p.ply, assisted: [...this.assisted], notePly: this.notePly };
+      if (this.notePly === p.steps.length) entry.studied = true;
+      if (finished) finishDrill(entry, this.mode, this.assisted.size > 0, Date.now());
     });
   }
 
@@ -421,6 +441,7 @@ export default class extends Controller {
     if (this.replyPly !== undefined) this.setReplyPly(this.practice, undefined);
     this.practice.restart();
     this.mode = mode;
+    this.notePly = undefined;
     this.promotion = '';
     this.assisted.clear();
     this.hint = false;
@@ -430,28 +451,32 @@ export default class extends Controller {
   }
 
   private seek(ply: number, showBoard = false) {
-    if (this.mode !== 'study' || !this.practice) return;
-    this.practice.seek(ply);
-    this.checkpoint(!this.practice.next);
+    const p = this.practice;
+    if (!p || (this.mode === 'recall' && p.next)) return;
+    const openingNotes = this.notePly === undefined;
+    this.notePly = Math.max(p.startPly, Math.min(p.steps.length, ply));
+    this.promotion = '';
+    this.checkpoint();
     this.updateLesson();
+    if (openingNotes) this.viewTarget.querySelector<HTMLElement>('.line-notes h2')?.focus({ preventScroll: true });
     if (showBoard && matchMedia('(max-width: 790px)').matches) {
       this.boardMount.value?.scrollIntoView({ block: 'nearest' });
     }
-    if (this.practice.ply) playBoardMove(this.practice.steps[this.practice.ply - 1].san);
+    if (this.notePly) playBoardMove(p.steps[this.notePly - 1].san);
   }
 
   private keydown = (event: KeyboardEvent) => {
-    if (!this.practice || this.mode !== 'study' || this.replyPly !== undefined) return;
+    if (!this.practice || this.notePly === undefined || this.replyPly !== undefined) return;
     const delta = stepKey(event, this.viewTarget);
     if (!delta) return;
     event.preventDefault();
-    const ply = this.practice.ply + delta;
+    const ply = this.notePly + delta;
     if (ply >= this.practice.startPly && ply <= this.practice.steps.length) this.seek(ply);
   };
 
   private attempt(notation: string) {
     const p = this.practice;
-    if (!p?.yourTurn || this.mode === 'study') return;
+    if (!p?.yourTurn || this.notePly !== undefined || this.replyPly !== undefined) return;
     this.promotion = '';
     if (notation.length === 4 && readPracticeMove(p.position, notation)?.promotion) {
       this.promotion = notation;
@@ -474,14 +499,16 @@ export default class extends Controller {
     const p = this.practice!;
     window.clearTimeout(this.replyTimer);
     this.renderLesson(p);
-    const pos = this.replyPly === undefined ? p.position : p.positionAt(this.replyPly);
-    const playable = this.mode === 'study' || p.yourTurn;
-    const arrow = playable && (this.mode === 'guided' || this.hint) ? p.next : undefined;
+    const ply = this.replyPly ?? this.notePly ?? p.ply;
+    const reading = this.replyPly !== undefined || this.notePly !== undefined;
+    const pos = p.positionAt(ply);
+    const playable = reading || p.yourTurn;
+    const arrow = !reading && p.yourTurn && (this.mode === 'guided' || this.hint) ? p.next : undefined;
     const config: Config = {
       fen: makeFen(pos.toSetup()), orientation: this.side, turnColor: pos.turn,
-      check: pos.isCheck(), lastMove: p.steps[(this.replyPly ?? p.ply) - 1]?.squares,
+      check: pos.isCheck(), lastMove: p.steps[ply - 1]?.squares,
       movable: { free: false, color: playable ? pos.turn : undefined, dests: playable ? chessgroundDests(pos) : new Map(),
-        events: { after: (from, to) => this.mode === 'study' ? this.studyMove(p, from + to) : this.attempt(from + to) } },
+        events: { after: (from, to) => reading ? this.studyMove(p, from + to) : this.attempt(from + to) } },
       drawable: { enabled: false, autoShapes: arrow ? [{ orig: arrow.squares[0], dest: arrow.squares[1], brush: 'green' }] : [] },
     };
     if (this.board) {
@@ -489,8 +516,9 @@ export default class extends Controller {
     } else {
       this.board = playableBoard(this.boardMount.value!, { ...config, coordinates: true, premovable: { enabled: false } });
     }
-    if (this.mode !== 'study' && !p.next) this.viewTarget.querySelector<HTMLElement>('.drill-result')?.focus({ preventScroll: true });
-    if (this.mode !== 'study' && p.next && !p.yourTurn) {
+    if (reading || history.state?.playOn) return;
+    if (!p.next) this.viewTarget.querySelector<HTMLElement>('.drill-result')?.focus({ preventScroll: true });
+    if (p.next && !p.yourTurn) {
       this.replyTimer = window.setTimeout(() => {
         if (p !== this.practice) return;
         p.playReply();
@@ -503,13 +531,17 @@ export default class extends Controller {
 
   private firstReplyPly() {
     if (this.lesson?.learner) return this.lesson.startPly;
-    const branches = courseStudyLines(this.course!, this.side).filter(line => line.opponentMove);
+    const branches = courseStudyLines(this.course!, this.side).filter(line => line.opponentMove && !line.continuationOf);
     return (branches.find(line => line.startPly >= this.practice!.ply) ?? branches[0]).startPly;
   }
 
   private openReplies(p: LinePractice) {
-    this.setReplyPly(p, p.ply >= p.startPly && p.next && p.position.turn !== this.side ? p.ply : this.firstReplyPly());
-    this.mode = 'study';
+    const ply = this.notePly ?? p.ply;
+    const pos = p.positionAt(ply);
+    let opponentPly = this.firstReplyPly();
+    if (pos.turn !== this.side && !pos.isEnd()) opponentPly = ply;
+    else if (pos.turn === this.side && ply > p.startPly) opponentPly = ply - 1;
+    this.setReplyPly(p, opponentPly);
     this.promotion = '';
     window.clearTimeout(this.replyTimer);
     this.updateLesson();
@@ -523,10 +555,11 @@ export default class extends Controller {
   }
 
   private studyMove(p: LinePractice, notation: string) {
-    const ply = this.replyPly ?? p.ply;
+    const ply = this.replyPly ?? this.notePly ?? p.ply;
     const position = p.positionAt(ply);
     const move = readPracticeMove(position, notation);
     if (!move) return;
+    const followsLine = makeSan(position, move) === p.steps[ply]?.san;
     if (this.course && position.turn !== this.side) {
       if (move.promotion && /^[a-h][1-8][a-h][1-8]$/.test(notation)) {
         this.setReplyPly(p, ply);
@@ -534,7 +567,7 @@ export default class extends Controller {
         this.updateLesson();
         return;
       }
-      if (this.replyPly !== undefined || makeSan(position, move) !== p.next?.san) {
+      if (this.replyPly !== undefined || !followsLine) {
         this.setReplyPly(p, ply);
         this.promotion = '';
         this.updateLesson();
@@ -543,7 +576,7 @@ export default class extends Controller {
         return;
       }
     }
-    if (this.course && makeSan(position, move) === p.next?.san) this.seek(ply + 1);
+    if (followsLine) this.seek(ply + 1);
     else this.explore(p, notation);
   }
 
@@ -584,27 +617,28 @@ export default class extends Controller {
         this.setReplyPly(p, undefined);
         this.promotion = '';
         this.updateLesson();
-      }}>Back to ${this.lesson?.learner ? 'study line' : 'main line'}</button></div>`;
+      }}>Back to ${this.notePly !== undefined ? 'line notes' : 'Guided'}</button></div>`;
   }
 
   private explore(p: LinePractice, firstMove?: string) {
-    const fen = makeFen(p.position.toSetup());
+    const ply = this.notePly ?? p.ply;
+    const position = p.positionAt(ply);
+    const fen = makeFen(position.toSetup());
     if (firstMove) this.updateLesson();
-    openPlayOn({ fen, playerSide: p.side, firstMove, lastMove: p.steps[p.ply - 1]?.squares,
-      courseReply: !firstMove && !p.yourTurn && p.ply === this.lesson?.startPly ? this.lesson.opponentMove : undefined,
+    openPlayOn({ fen, playerSide: p.side, firstMove, lastMove: p.steps[ply - 1]?.squares,
+      courseReply: !firstMove && position.turn !== p.side && ply === this.lesson?.startPly ? this.lesson.opponentMove : undefined,
       title: p.line.name, returnLabel: 'Back to opening lesson' });
   }
 
   private renderLesson(p: LinePractice) {
     const chapter = this.lesson ?? this.referenceChapters.get(p.line.pgn);
-    const currentNote = chapter?.moments.find(moment => moment.ply === p.ply)?.note;
-    const bookGrade = p.line.source === 'book' || store.ecoMap?.[makeFen(p.position.toSetup(), { epd: true })] ? 'book' : undefined;
+    const ply = this.notePly ?? p.ply;
+    const notes = this.notePly !== undefined;
+    const bookGrade = p.line.source === 'book' || store.ecoMap?.[makeFen(p.positionAt(ply).toSetup(), { epd: true })] ? 'book' : undefined;
     const rec = this.notebook.get(this.side, p.line.id)!;
-    const study = this.mode === 'study';
     const blind = this.mode === 'recall' && !!p.next;
     const title = blind ? (this.course?.name ?? p.line.eco) + ' recall test' : chapter?.title ?? p.line.name;
     document.title = title + ' · Opening study';
-    const branches = study && !this.course && p.ply ? bookBranches(this.library, p.line, p.ply, this.side) : [];
     render(html`
       <div class="lesson-crumb"><a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>Opening study</a>
         <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name} · Course plan</a>` : p.line.eco}
@@ -618,34 +652,21 @@ export default class extends Controller {
       <div class="lesson-grid">
         <div class="lesson-board-column"><div class="lesson-board"><div class="board-mount" ${ref(this.boardMount)} role="group"
           aria-label=${sideName(this.side) + ' opening board'} @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
-          ${boardQuality(study && this.replyPly === undefined ? bookGrade : undefined, p.steps[p.ply - 1]?.squares[1], this.side)}</div>
+          ${boardQuality(notes && this.replyPly === undefined ? bookGrade : undefined, p.steps[ply - 1]?.squares[1], this.side)}</div>
           <div class="lesson-board-controls">
-            ${this.replyPly !== undefined ? html`<span class="lesson-position">${sideName(p.positionAt(this.replyPly).turn)} to move</span>` : study ? html`<button class="btn small" ?disabled=${p.ply === p.startPly} aria-label="Previous move" title="Previous move" @click=${() => this.seek(p.ply - 1)}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
-              <span class="lesson-position">${p.ply ? html`${moveLabel(p.ply - 1, p.steps[p.ply - 1].san)} ${qualityBadge(bookGrade, true)}` : 'Starting position'}</span>
-              <button class="btn small" ?disabled=${!p.next} aria-label="Next move" title="Next move" @click=${() => this.seek(p.ply + 1)}><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>` :
+            ${this.replyPly !== undefined ? html`<span class="lesson-position">${sideName(p.positionAt(this.replyPly).turn)} to move</span>` : notes ? html`<button class="btn small" ?disabled=${ply === p.startPly} aria-label="Previous move" title="Previous move" @click=${() => this.seek(ply - 1)}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
+              <span class="lesson-position">${ply ? html`${moveLabel(ply - 1, p.steps[ply - 1].san)} ${qualityBadge(bookGrade, true)}` : 'Starting position'}</span>
+              <button class="btn small" ?disabled=${ply === p.steps.length} aria-label="Next move" title="Next move" @click=${() => this.seek(ply + 1)}><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>` :
               html`<span>Playing as ${sideName(this.side)}</span><span>${p.playedTurns} / ${p.totalTurns} moves</span>`}
           </div></div>
         <div class="lesson-panel">
           <div class="lesson-modes" role="group" aria-label="Learning mode">${(Object.keys(modes) as StudyMode[]).map(mode =>
-            html`<button aria-pressed=${mode === this.mode} @click=${() => { if (mode !== this.mode || this.replyPly !== undefined) this.changeMode(mode); }}>${modes[mode]}</button>`)}</div>
-          ${this.replyPly !== undefined ? this.renderOpponentReplies(p, this.course!, this.replyPly) : study ? html`<div class="lesson-content"><div class="study-reading" aria-live="polite"><h2>${this.lesson?.opponentMove && p.ply === p.startPly ? lineTrigger(this.lesson) : p.ply ? moveLabel(p.ply - 1, p.steps[p.ply - 1].san) : chapter ? 'Lesson focus' : 'The starting position'}</h2>
-            <p>${this.lesson && p.ply === p.startPly ? this.lesson.idea : p.ply ? currentNote ?? p.steps[p.ply - 1].note : chapter?.idea ?? 'Step through the line to see how each side reaches the book position.'}</p>
-            ${this.course && p.next ? html`<button class="text-button" @click=${() => this.seek(p.ply + 1)}>
-              ${p.yourTurn ? 'Play' : 'Expect'} ${moveLabel(p.ply, p.next.san)}</button>` : nothing}</div>
-            ${chapter ? html`<div class="key-positions"><h3>Key positions</h3><div class="school-score">
-              ${chapter.moments.map(({ ply }) => html`<button aria-pressed=${p.ply === ply} @click=${() => this.seek(ply, true)}>${moveLabel(ply - 1, p.steps[ply - 1].san)}</button>`)}
-            </div></div>` : nothing}
-            ${chapter && !p.next ? keyed(chapter.pgn, html`<div class="position-check"><h3>Read the position</h3><p>${chapter.check.question}</p>
-              <details><summary>Show explanation</summary><p>${chapter.check.answer}</p></details></div>`) : nothing}
-            ${chapter ? html`<details class="study-moves"><summary>${p.startPly ? 'Critical line' : 'Full move list'}</summary>${this.moveList(p)}</details>` : this.moveList(p)}
-            ${branches.length ? html`<details class="school-branches"><summary>${p.next ? 'Other book moves here' : 'Continue this variation'} (${branches.length})</summary>
-              <ul>${branches.map(({ san, line }) => html`<li><a href=${lineUrl(line.pgn, this.side) + '/at/' + (p.ply + 1)}>
-                <b>${moveLabel(p.ply, san)}</b> ${line.name}</a></li>`)}</ul></details>` : nothing}
-            <div class="lesson-actions"><button class="btn primary" @click=${() => this.changeMode('guided')}>Start guided practice</button>
-              <button class="btn" @click=${() => this.explore(p)}>Play from here</button>
-              ${this.course ? html`<button class="btn" @click=${() => this.openReplies(p)}>Opponent replies</button>` : nothing}</div>
-            ${chapter?.modelGame ? html`<a class="lesson-source" href=${chapter.modelGame.url} target="_blank" rel="noreferrer">${chapter.modelGame.name} · FIDE game report</a>` : nothing}</div>` :
-            this.renderDrill(p, chapter)}
+            html`<button aria-pressed=${mode === this.mode} @click=${() => {
+              if (mode !== this.mode) this.changeMode(mode);
+              else if (notes || this.replyPly !== undefined) this.resumeRun(p);
+            }}>${modes[mode]}</button>`)}</div>
+          ${this.replyPly !== undefined ? this.renderOpponentReplies(p, this.course!, this.replyPly)
+            : notes ? this.renderNotes(p, ply, chapter) : this.renderDrill(p, chapter)}
           ${!this.notebook.persistent ? html`<p class="minor">Progress lasts for this visit. Browser storage is unavailable.</p>` : nothing}
         </div>
       </div>
@@ -653,10 +674,48 @@ export default class extends Controller {
     `, this.viewTarget);
   }
 
-  private moveList(p: LinePractice) {
-    return html`<div class="school-score" role="group" aria-label="Study move list">
-      <button aria-pressed=${p.ply === p.startPly} @click=${() => this.seek(p.startPly, true)}>Start</button>
-      ${p.steps.slice(p.startPly).map((step, i) => html`<button aria-pressed=${p.ply === p.startPly + i + 1} @click=${() => this.seek(p.startPly + i + 1, true)}>${moveLabel(p.startPly + i, step.san)}</button>`)}
+  private resumeRun(p: LinePractice) {
+    if (this.replyPly !== undefined) this.setReplyPly(p, undefined);
+    this.notePly = undefined;
+    this.promotion = '';
+    this.checkpoint();
+    this.updateLesson();
+    this.viewTarget.querySelector<HTMLElement>('.lesson-content h2')?.focus({ preventScroll: true });
+  }
+
+  private renderNotes(p: LinePractice, ply: number, chapter?: OpeningChapter) {
+    const next = p.steps[ply];
+    const note = chapter?.moments.find(moment => moment.ply === ply)?.note ?? p.steps[ply - 1]?.note;
+    const branches = !this.course && ply ? bookBranches(this.library, p.line, ply, this.side) : [];
+    return html`<div class="lesson-content line-notes">
+      <div class="lesson-actions"><h2 tabindex="-1">Line notes</h2>
+        <button class="btn small" @click=${() => this.resumeRun(p)}>${p.next ? 'Resume Guided' : 'Back to results'}</button></div>
+      <div class="study-reading" aria-live="polite"><h3>${this.lesson?.opponentMove && ply === p.startPly ? lineTrigger(this.lesson) :
+        ply ? moveLabel(ply - 1, p.steps[ply - 1].san) : 'Starting position'}</h3>
+        <p>${ply === p.startPly && chapter ? chapter.idea : note ?? 'Select a move to see the position.'}</p></div>
+      ${chapter?.moments.length ? html`<div class="key-positions"><h3>Key positions</h3><div class="school-score">
+        ${chapter.moments.map(moment => html`<button aria-pressed=${ply === moment.ply} @click=${() => this.seek(moment.ply, true)}>${moveLabel(moment.ply - 1, p.steps[moment.ply - 1].san)}</button>`)}
+      </div></div>` : nothing}
+      ${this.moveList(p, ply)}
+      ${!next && chapter ? keyed(chapter.pgn, html`<div class="position-check"><h3>Read the position</h3>
+        <p>${chapter.check.question}</p><details><summary>Show explanation</summary><p>${chapter.check.answer}</p></details></div>`) : nothing}
+      ${branches.length ? html`<details class="school-branches"><summary>${next ? 'Other book moves here' : 'Continue this variation'} (${branches.length})</summary>
+        <ul>${branches.map(({ san, line }) => html`<li><a href=${lineUrl(line.pgn, this.side) + '/at/' + (ply + 1)}>
+          <b>${moveLabel(ply, san)}</b> ${line.name}</a></li>`)}</ul></details>` : nothing}
+      <div class="lesson-actions">${this.explorationActions(p)}</div>
+      ${chapter?.modelGame ? html`<a class="lesson-source" href=${chapter.modelGame.url} target="_blank" rel="noreferrer">${chapter.modelGame.name} · FIDE game report</a>` : nothing}
+    </div>`;
+  }
+
+  private explorationActions(p: LinePractice) {
+    return html`<button class="btn small" @click=${() => this.explore(p)}>Play from here</button>
+      ${this.course ? html`<button class="btn small" @click=${() => this.openReplies(p)}>Opponent replies</button>` : nothing}`;
+  }
+
+  private moveList(p: LinePractice, ply: number) {
+    return html`<div class="school-score" role="group" aria-label="Annotated move list">
+      <button aria-pressed=${ply === p.startPly} @click=${() => this.seek(p.startPly, true)}>Start</button>
+      ${p.steps.slice(p.startPly).map((step, i) => html`<button aria-pressed=${ply === p.startPly + i + 1} @click=${() => this.seek(p.startPly + i + 1, true)}>${moveLabel(p.startPly + i, step.san)}</button>`)}
     </div>`;
   }
 
@@ -674,29 +733,38 @@ export default class extends Controller {
         <p>${guided ? 'Now play your side without the move arrows.' :
           (p.totalTurns - misses.length) + ' of ' + p.totalTurns + ' moves recalled without a hint or retry.'}</p>
         ${misses.length ? html`<div class="chapter-idea"><h3>Revisit these moves</h3><div class="school-score">
-          ${misses.map(i => html`<button @click=${() => { this.changeMode('study'); this.seek(i + 1); }}>${moveLabel(i, p.steps[i].san)}</button>`)}</div></div>` : nothing}
+          ${misses.map(i => html`<button @click=${() => this.seek(i + 1)}>${moveLabel(i, p.steps[i].san)}</button>`)}</div></div>` : nothing}
         <p class="minor">${reviewLabel(rec)}${this.notebook.persistent ? ' · Saved on this device' : ''}</p>
         <div class="lesson-actions">${round ? round < this.mixedIds.length
           ? html`<button class="btn primary" @click=${() => this.testMixedReply(this.mixedIds[round], this.mixedIds)}>Next mixed reply</button>`
           : html`<a class="btn primary" href=${courseUrl(this.course!, this.side)}>View course progress</a>`
           : recalled ? html`<a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : courseUrl(this.course!, this.side)}>
-          ${next ? next.opponentMove ? 'Study ' + moveLabel(next.startPly, next.opponentMove) : 'Study main line' : 'View course progress'}</a>` : nothing}
+          ${next ? next.opponentMove ? 'Practice ' + moveLabel(next.startPly, next.opponentMove) : 'Start main line' : 'View course progress'}</a>` : nothing}
           <button class=${round || recalled ? 'btn' : 'btn primary'} @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
+          ${guided ? html`<button class="text-button" @click=${() => this.changeMode('guided')}>Repeat Guided</button>` : nothing}
           ${!guided && !this.course && due ? html`<a class="btn" href=${lineUrl(due.pgn, this.side) + '/test'}>Next due line</a>` : nothing}
+          <button class="text-button" @click=${() => this.seek(p.ply)}>Line notes</button>
           <button class="text-button" @click=${() => this.explore(p)}>Play from here</button></div>
       </div>`;
     }
     const show = p.yourTurn && (guided || this.hint);
+    let instruction = 'Play the next move in this line from memory.';
+    if (show) instruction = chapter?.moments.find(moment => moment.ply === p.ply + 1)?.note ?? p.next.note;
+    else if (!p.yourTurn) {
+      const lastNote = chapter?.moments.find(moment => moment.ply === p.ply)?.note;
+      instruction = guided ? lastNote ?? (p.ply === p.startPly ? chapter?.idea ?? '' : '') : '';
+    }
     return html`<div class="lesson-content">${mixedLabel}<div class="drill-meter" aria-label=${p.playedTurns + ' of ' + p.totalTurns + ' moves played'}>
       ${p.steps.map((_,i) => i >= p.startPly && (i % 2 === 0) === (this.side === 'white') ? html`<i class=${i < p.ply ? this.assisted.has(i) ? 'assisted' : 'done' : i === p.ply ? 'current' : ''}></i>` : nothing)}</div>
-      <div role="status" aria-live="polite"><h2>${show ? 'Play ' + p.next.san :
+      <div role="status" aria-live="polite"><h2 tabindex="-1">${show ? 'Play ' + p.next.san :
       p.yourTurn ? sideName(this.side) + ' to move' : sideName(p.position.turn) + ' replies…'}</h2>
-      <p>${this.feedback || (show ? chapter?.moments.find(moment => moment.ply === p.ply + 1)?.note ?? p.next.note : !p.yourTurn ? '' : 'Play the next move in this line from memory.')}</p></div>
+      <p>${this.feedback || instruction}</p></div>
       ${this.promotion ? promotionChoices(this.promotion, move => this.attempt(move)) : nothing}
-      <div class="lesson-actions">${!guided ? html`<button class="btn small" ?disabled=${!p.yourTurn || this.hint} @click=${() => {
+      <div class="lesson-actions">${guided ? html`<button class="btn small" @click=${() => this.seek(p.ply)}>Line notes</button>
+        ${this.explorationActions(p)}` : html`<button class="btn small" ?disabled=${!p.yourTurn || this.hint} @click=${() => {
         this.assisted.add(p.ply); this.hint = true; this.feedback = ''; this.checkpoint(); this.updateLesson();
-      }}>Show hint</button>` : nothing}
-        <button class="text-button" @click=${() => this.changeMode(this.mode)}>Restart run</button></div>
+      }}>Show hint</button>`}
+        ${p.playedTurns || this.assisted.size ? html`<button class="text-button" @click=${() => this.changeMode(this.mode)}>Restart run</button>` : nothing}</div>
       ${p.ply > p.startPly ? html`<div class="played-score"><h3>Moves played</h3><p>${p.steps.slice(p.startPly, p.ply).map((step, i) => moveLabel(p.startPly + i, step.san)).join(' ')}</p></div>` : nothing}</div>`;
   }
 }

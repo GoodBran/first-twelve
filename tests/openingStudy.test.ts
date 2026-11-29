@@ -5,10 +5,10 @@ import { attackingCourses, attackingLines } from '../src/core/attackingCourses.t
 import { prepareOpponentReply } from '../src/core/opponentReplies.ts';
 import { courseStudyLines, mixedReplyIds, preparedReplies } from '../src/core/courseStudy.ts';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { modelGameLines, referenceCourses } from '../src/core/openingCourses.ts';
 import { bookBranches, buildLibrary, LinePractice, lineId, readPracticeMove } from '../src/core/openingPractice.ts';
-import { finishDrill, newProgress } from '../src/core/openingProgress.ts';
+import { finishDrill, newProgress, OpeningNotebook, progressPrefix } from '../src/core/openingProgress.ts';
 import { findCourses, indexCourses } from '../src/core/courseSearch.ts';
 
 const library = buildLibrary(JSON.parse(readFileSync(new URL('../public/eco-epd.json', import.meta.url), 'utf8')), modelGameLines, attackingLines);
@@ -247,6 +247,23 @@ describe('opening courses and continuations', () => {
 });
 
 describe('opening recall schedule', () => {
+  it('keeps old Study bookmarks separate from played moves and preserves review history', () => {
+    const key = progressPrefix + 'black/line';
+    const history = { ...newProgress(), saved: true, studied: true, guided: true, cleanRuns: 3, due: 1234, interval: 2 };
+    let record = JSON.stringify({ ...history, checkpoint: { mode: 'study', ply: 9, assisted: [] } });
+    vi.stubGlobal('localStorage', {
+      length: 1, key: () => key, getItem: () => record, setItem: (_key: string, value: string) => { record = value; },
+    });
+    try {
+      const notebook = new OpeningNotebook();
+      expect(notebook.get('black', 'line')).toEqual({ ...history, checkpoint: { mode: 'guided', ply: 0, notePly: 9, assisted: [] } });
+      notebook.update('black', 'line', entry => { entry.checkpoint = { mode: 'guided', ply: 5, notePly: 11, assisted: [3] }; });
+      expect(new OpeningNotebook().get('black', 'line')).toMatchObject({
+        cleanRuns: 3, due: 1234, interval: 2, checkpoint: { mode: 'guided', ply: 5, notePly: 11, assisted: [3] },
+      });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('makes guided lines due immediately and extends the interval only when a review is due', () => {
     const rec = newProgress();
     const today = 1_000_000_000;

@@ -1,10 +1,11 @@
 import type { Color } from './types.ts';
 
-export type StudyMode = 'study' | 'guided' | 'recall';
+export type StudyMode = 'guided' | 'recall';
 export interface Checkpoint {
   mode: StudyMode;
   ply: number;
   assisted: number[];
+  notePly?: number;
 }
 
 export interface OpeningProgress {
@@ -24,7 +25,7 @@ const day = 86_400_000;
 
 export function newProgress(): OpeningProgress {
   return { saved: false, studied: false, guided: false, cleanRuns: 0, interval: 0, due: 0, updated: 0,
-    checkpoint: { mode: 'study', ply: 0, assisted: [] } };
+    checkpoint: { mode: 'guided', ply: 0, assisted: [] } };
 }
 
 function parseProgress(raw: string | null): OpeningProgress | undefined {
@@ -34,7 +35,18 @@ function parseProgress(raw: string | null): OpeningProgress | undefined {
     if (typeof entry.saved === 'boolean' && typeof entry.guided === 'boolean' && typeof entry.studied === 'boolean' &&
         [entry.cleanRuns, entry.interval, entry.due, entry.updated, entry.checkpoint.ply].every(n => Number.isSafeInteger(n) && n >= 0) &&
         ['study', 'guided', 'recall'].includes(entry.checkpoint.mode) && Array.isArray(entry.checkpoint.assisted) &&
-        entry.checkpoint.assisted.every(n => Number.isInteger(n) && n >= 0)) return entry;
+        entry.checkpoint.assisted.every(n => Number.isInteger(n) && n >= 0)) {
+      const checkpoint = entry.checkpoint;
+      const storedMode: string = checkpoint.mode;
+      // Keep old reading positions as bookmarks. Practice credit comes from board moves.
+      if (storedMode === 'study') {
+        entry.checkpoint = { mode: 'guided', ply: 0, assisted: [],
+          ...(checkpoint.ply > 0 ? { notePly: checkpoint.ply } : {}) };
+      } else if (checkpoint.notePly !== undefined && (!Number.isSafeInteger(checkpoint.notePly) || checkpoint.notePly < 0)) {
+        delete checkpoint.notePly;
+      }
+      return entry;
+    }
   } catch { /* Ignore an incomplete local record. */ }
 }
 

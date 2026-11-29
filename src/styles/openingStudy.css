@@ -93,7 +93,8 @@
 .lesson-modes button { flex: 1; border-radius: 5px; min-height: 41px; padding: 5px 8px; font-weight: 600; font-size: .92rem; color: var(--muted); }
 .lesson-modes [aria-pressed='true'] { background: var(--accent); color: var(--paper); }
 .lesson-content { display: grid; gap: 16px; padding: clamp(16px, 2.3vw, 28px); }
-.study-reading h2 + p { margin-top: 8px; }
+.line-notes > .lesson-actions:first-child { justify-content: space-between; }
+.study-reading h3 + p { margin-top: 8px; }
 .key-positions { border-left: 3px solid var(--accent); background: var(--active); padding: 10px 14px; border-radius: 0 6px 6px 0; }
 .key-positions h3, .position-check h3 { font-weight: 650; margin-bottom: 7px; }
 .key-positions .school-score { gap: 6px; }
@@ -101,8 +102,7 @@
 .position-check { border-block: 1px solid var(--line); padding: 12px 0; }
 .position-check details { margin-top: 7px; }
 .position-check details p { margin-top: 7px; color: var(--muted); }
-.study-moves summary, .position-check summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: pointer; }
-.study-moves .school-score { margin-top: 9px; }
+.position-check summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: pointer; }
 .lesson-source { font-size: .875rem; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .lesson-position { display: inline-flex; align-items: center; gap: 8px; }
 .lesson-content p { line-height: 1.5; }
@@ -180,4 +180,4 @@
 .reply-choices .btn { flex-direction: column; align-items: start; gap: 2px; }
 .reply-choices strong { font-family: var(--mono); }
 .reply-choices small { color: var(--muted); font-weight: 400; }
-.reply-study > .text-button, .study-reading > .text-button { justify-self: start; }
+.reply-study > .text-button { justify-self: start; }
