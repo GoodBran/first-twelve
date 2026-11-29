@@ -15,6 +15,8 @@
     </script>
     <title>First Twelve · Practice from your games</title>
     <meta name="application-name" content="First Twelve" />
+    <meta name="theme-color" content="#131532" />
+    <link rel="preload" href="./fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
     <meta
       name="description"
       content="Replay turning points from your own chess games, test a move, and see the reply you missed."
@@ -101,9 +103,7 @@
     <header class="masthead">
       <div class="shell masthead-inner">
         <a class="brand" href="#/" aria-label="First Twelve home" data-action="game-practice#goHome">
-          <svg viewBox="0 0 345 64" aria-hidden="true" focusable="false">
-            <use href="./first-twelve.svg#signature" width="100%" height="100%"></use>
-          </svg>
+          <span class="brand-flag" aria-hidden="true"></span><span>First Twelve</span>
         </a>
         <span class="desk-label">Study desk</span>
         <a class="school-exit text-button" href="#/">Study desk</a>
@@ -122,6 +122,7 @@
             </button>
           </div>
         </details>
+        <a class="training-nav" href="#/training" aria-label="Training index"><span class="index-full">Training index</span><span class="index-short">Index</span><span class="index-arrow" aria-hidden="true">↗</span></a>
         <div class="appearance-tools">
           <button
             type="button"
@@ -151,12 +152,26 @@
     </header>
     <main class="shell" id="main-content" tabindex="-1">
       <div data-opening-practice-target="desk" data-controller="dashboard">
-      <section class="landing" data-dashboard-target="emptyState" aria-labelledby="welcome-title">
-        <div class="welcome">
-          <h1 id="welcome-title" tabindex="-1">Replay your<br /><em>turning points.</em></h1>
-          <p class="intro">Try a three-position challenge, or bring a recent game to replay a decision that changed it.</p>
-          <details class="home-import" data-import-target="homeSlot" data-controller="compact-disclosure" open>
-            <summary>Practice with my games</summary>
+      <div class="start-page" data-dashboard-target="emptyState">
+        <section class="front-page" aria-labelledby="welcome-title">
+          <div class="tournament-poster">
+            <img class="poster-photo" src="./tournament-knight.webp" width="1260" height="840"
+              fetchpriority="high" alt="An ivory knight stands over a fallen cobalt queen." />
+            <div class="poster-type"><p class="poster-kicker">Featured position</p>
+              <h1 id="welcome-title" tabindex="-1">Down a<br />queen.</h1>
+            </div>
+          </div>
+          <div class="match-ticket">
+            <div class="ticket-position"><b>5…Bxd1</b><p>Black took your queen.<br />White has mate in two.</p></div>
+            <a class="btn primary play-position" href="#/training/queen-sacrifice">Play the position <span aria-hidden="true">→</span></a>
+          </div>
+          <nav class="home-paths" aria-label="More ways to train">
+            <button type="button" data-action="import#openImportDialog">Practice with my games</button>
+            <a href="#/openings">Learn an opening</a>
+            <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
+          </nav>
+        </section>
+        <div hidden data-import-target="homeSlot">
             <section
               class="import-card"
               data-import-target="importCard"
@@ -258,27 +273,13 @@
               </div>
               <p class="import-status" role="status" data-import-target="statusText"></p>
             </section>
-          </details>
-          <div class="landing-actions">
-            <a class="btn secondary" href="#/openings">
-              <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Learn an opening
-            </a>
-            <button
-              type="button"
-              class="sample-button"
-              data-action="import#loadSampleGames"
-              data-import-target="busyButton"
-            >
-              <span class="play-disc"
-                ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg></span
-              >Try sample games
-            </button>
-          </div>
-          <div data-game-practice-target="journal"></div>
         </div>
-
-        <section class="practice-example" aria-label="Practice board" data-game-practice-target="home"></section>
-      </section>
+        <section class="quick-practice" aria-labelledby="quick-heading">
+          <h1 tabindex="-1" id="quick-heading">Quick challenges</h1>
+          <div class="practice-example" data-game-practice-target="home"></div>
+          <div data-game-practice-target="journal"></div>
+        </section>
+      </div>
 
       <section hidden data-dashboard-target="workspace" class="workspace" aria-label="Study desk">
         <nav class="practice-nav" aria-label="Study view">
@@ -549,6 +550,7 @@
       </section>
       </div>
       <section class="opening-school" aria-label="Opening study" data-opening-practice-target="view" hidden></section>
+      <section class="training" aria-label="Training" data-controller="training" hidden></section>
       <section class="play-on" data-controller="play-on" aria-label="Playable analysis" hidden></section>
     </main>
     <dialog class="modal engine-settings" id="analysis-settings" closedby="any"

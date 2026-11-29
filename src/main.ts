@@ -1,6 +1,7 @@
 import './styles/app.css';
 import './styles/openingStudy.css';
 import './styles/workspace.css';
+import './styles/tournament.css';
 import { Application } from '@hotwired/stimulus';
 
 // Rails Blocks Pro & Free Stimulus controllers
@@ -21,6 +22,7 @@ import DashboardController from './controllers/dashboard_controller.ts';
 import OpeningPracticeController from './controllers/opening_practice_controller.ts';
 import ImportController from './controllers/import_controller.ts';
 import ThemeController from './controllers/theme_controller.ts';
+import TrainingController from './controllers/training_controller.ts';
 import { store, type ToastDetail } from './state/store.ts';
 
 const app = Application.start();
@@ -29,6 +31,7 @@ const app = Application.start();
 app.register('sound', SoundController);
 app.register('play-on', PlayOnController);
 app.register('game-practice', GamePracticeController);
+app.register('training', TrainingController);
 app.register('tabs', TabsController);
 app.register('tree-view', TreeViewController);
 app.register('clipboard', ClipboardController);

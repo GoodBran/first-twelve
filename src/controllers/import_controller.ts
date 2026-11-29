@@ -371,7 +371,10 @@ export default class ImportController extends Controller {
       }
       if (this.importDialogTarget.open) this.importDialogTarget.close();
       status.textContent = '';
-      document.querySelector<HTMLElement>('#practice-heading')?.focus();
+      if (location.hash.startsWith('#/training')) {
+        window.addEventListener('hashchange', () => document.getElementById('practice-heading')?.focus(), { once: true });
+        location.hash = '/';
+      } else document.getElementById('practice-heading')?.focus();
       const title = added + (added === 1 ? ' game loaded' : ' games loaded');
       const sample = store.isSample;
       // Closing a dialog moves the toast host back to the desk.
@@ -383,6 +386,9 @@ export default class ImportController extends Controller {
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Could not import these games.';
       if (error instanceof DOMException && error.name === 'AbortError') status.textContent = '';
+      if (status.textContent && !status.getClientRects().length) {
+        store.notify({ type: 'error', title: 'Could not load games', message: status.textContent });
+      }
     } finally {
       this.busy = false;
       this.busyButtonTargets.forEach((button) => {

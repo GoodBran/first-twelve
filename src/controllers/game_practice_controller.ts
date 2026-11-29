@@ -79,6 +79,7 @@ export default class extends Controller {
   private noteInput = createRef<HTMLInputElement>();
 
   connect(): void {
+    window.addEventListener('hashchange', this.openQuickPractice);
     window.addEventListener('keydown', this.keydown);
     store.addEventListener('games:changed', this.reset);
     store.addEventListener('filters:changed', this.onFilters);
@@ -88,6 +89,7 @@ export default class extends Controller {
   }
 
   disconnect(): void {
+    window.removeEventListener('hashchange', this.openQuickPractice);
     window.removeEventListener('keydown', this.keydown);
     store.removeEventListener('games:changed', this.reset);
     store.removeEventListener('filters:changed', this.onFilters);
@@ -190,7 +192,7 @@ export default class extends Controller {
 
   private refresh = () => {
     if (!this.games.length) {
-      if (!this.lesson) this.start(quickChallenges[0]);
+      this.openQuickPractice();
       return;
     }
     if (this.scanDepth !== store.analysisDepth || (this.scans.some(scan => scan.ready) && !store.evalMap.size)) {
@@ -252,6 +254,12 @@ export default class extends Controller {
       <div class="lesson-actions"><button class="btn primary" @click=${() => this.startQuickSet()}>Play a quick challenge</button>
         ${complete ? html`<button class="btn" data-action="import#openImportDialog">Import another game</button>` : nothing}</div>
     </div>`, this.sessionTarget);
+  };
+
+  private openQuickPractice = () => {
+    if (location.hash !== '#/practice' || this.games.length) return;
+    if (!this.lesson) this.start(quickChallenges[0]);
+    else this.board?.redrawAll();
   };
 
   private startQuickSet() {

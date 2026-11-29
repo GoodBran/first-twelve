@@ -111,7 +111,8 @@ export default class extends Controller {
     if (active && this.viewTarget.hidden) this.returnFocus = document.activeElement as HTMLElement;
     const wasActive = !this.viewTarget.hidden;
     this.viewTarget.hidden = !active;
-    this.deskTarget.hidden = active;
+    this.deskTarget.hidden = active || root === 'training';
+    document.body.classList.toggle('quick-open', root === 'practice');
     document.body.classList.toggle('school-open', active);
     this.releaseBoard();
     if (!active) {

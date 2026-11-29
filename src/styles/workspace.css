@@ -30,15 +30,15 @@
 .move-assessment { padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--wash); }
 .analysis-history { border-top: 1px solid var(--line); padding-top: 12px; }
 .decision-note + .btn { margin-top: 12px; }
-.round-counter { min-width: 9ch; color: #e0ebd9; white-space: nowrap; flex: none; }
+.round-counter { min-width: 9ch; color: #fff7e3; white-space: nowrap; flex: none; }
 .round-pips { gap: 4px; margin-top: 6px; }
-.round-pips i { flex: 1; height: 4px; background: #668074; border-radius: 5px; }
-.round-pips .done { background: #a7cf94; }
-.round-pips .current { background: #efd68e; }
+.round-pips i { flex: 1; height: 4px; background: #7986cb; border-radius: 5px; }
+.round-pips .done { background: #d2daff; }
+.round-pips .current { background: #ffc183; }
 .turn-chip { gap: 7px; color: var(--muted); }
 .turn-chip i { height: 12px; width: 12px; flex: none; border-radius: 50%; border: 1px solid #637365; }
 .turn-chip .white { background: #fffdf1; }
-.turn-chip .black { background: #29382e; }
+.turn-chip .black { background: #292e43; }
 .candidate-moves { display: flex; flex-wrap: wrap; gap: 6px; }
 .practice-instructions .practice-actions { column-gap: 18px; }
 .practice-instructions .san { font-family: var(--mono); font-weight: 650; }
@@ -48,8 +48,8 @@
 .challenge-review summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 5px 0; font-size: .9rem; }
 .challenge-review > div { display: grid; gap: 10px; padding-top: 7px; }
 .round-finish { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 18px; padding: clamp(18px, 3vw, 40px); }
-.finish-score { justify-self: start; border-radius: 12px; padding: 14px 20px; color: #f1e4aa; background: #203e34; font: 500 2.8rem/1 var(--display); }
-.finish-score small { font: 500 1.1rem var(--mono); color: #e5eddf; }
+.finish-score { justify-self: start; border-radius: 12px; padding: 14px 20px; color: #f1e4aa; background: #263bc3; font: 500 2.8rem/1 var(--display); }
+.finish-score small { font: 500 1.1rem var(--mono); color: #e9ecff; }
 .round-finish li { border-top: 1px solid var(--line); padding: 8px 0; }
 .round-finish li span { color: var(--accent); }
 .round-finish .btn { justify-self: start; }

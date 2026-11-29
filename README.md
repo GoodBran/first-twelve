@@ -4,6 +4,8 @@ A **100% frontend, zero-backend** web application that analyzes Chess.com monthl
 
 ## Key Features
 
+- **Featured training.** Play the two-move queen sacrifice from the homepage. The training index also offers the final position on its own, an annotated Ruy López lesson after 3…a6, and access to your games and saved practice.
+
 - **Practice from your games.** Stockfish checks every decision in up to three recent games and offers up to three turning points per game. Each position shows your opponent’s last move. A miss plays the reply that punishes it, then lets you try again before showing the solution. Save a position with a reminder for your next game. Saved practice counts recurring habits you identify across different games.
 
 - **Learn an opening.** Explore 52 courses with 278 lessons. Find a course or variation by name, ECO code, or first move. Jump to annotated positions, explain the plan at the end of a line, and practice either side from memory. Each color has a local repertoire with resumable lessons and reviews scheduled after unaided tests.

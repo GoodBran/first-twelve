@@ -1,10 +1,5 @@
-"""Regenerate First Twelve's static assets with fontTools and rsvg-convert.
+"""Regenerate the tournament flag, wordmark and application icons with fontTools and rsvg-convert."""
 
-Pass --font-dir pointing to the Liberation Serif 2.1.5 TTF files.
-The exported wordmark is lettering outlined from Liberation Serif (SIL OFL 1.1).
-"""
-
-import argparse
 import io
 import struct
 import subprocess
@@ -17,58 +12,30 @@ from fontTools.ttLib import TTFont
 
 
 PUBLIC = Path(__file__).resolve().parents[1] / "public"
-FIELD = "#234638"
-PAPER = "#F8F2DC"
-GOLD = "#D0AF65"
-
-# Each board square spans two units. Half- and quarter-unit offsets shape the ear and jaw.
-KNIGHT = [
-    (5.5, 1.5), (7.5, 3), (9.5, 3), (13, 6.5), (13, 12.25), (4.5, 12.25),
-    (4.5, 11.25), (8.75, 7), (4.5, 9.25), (1.75, 7.75), (2.5, 6.25), (5.5, 3.25),
-]
+FIELD = "#131532"
+PAPER = "#faf4de"
 
 
-def polygon(points, color):
-    pairs = " ".join(f"{x:g},{y:g}" for x, y in points)
-    return f'<polygon fill="{color}" points="{pairs}"/>'
+def flag(color):
+    squares = [
+        f'<rect x="{x * 4}" y="{y * 4}" width="4" height="4"/>'
+        for y in range(3) for x in range(3) if (x + y) % 2 == 0
+    ]
+    return f'<g fill="{color}" transform="translate(3.3 2) skewX(-11)">{"".join(squares)}</g>'
 
 
-def knight(compact=False):
-    # Snap the miniature silhouette to pixel edges and give its eye a full pixel.
-    if compact:
-        outline = [(int(x + 0.5), int(y + 0.5)) for x, y in KNIGHT]
-        mane = [outline[1], outline[2], outline[3], outline[4], (11, 12), (11, 7)]
-        eye = '<rect x="5" y="5" width="1" height="1" fill="' + FIELD + '"/>'
-        foot = [(4, 13), (13, 13), (14, 14), (3, 14)]
-    else:
-        outline = KNIGHT
-        mane = [outline[1], outline[2], outline[3], outline[4], (11.5, 12.25), (11.5, 7.25)]
-        eye = polygon([(5.25, 5.25), (7, 4.5), (6.25, 6), (5.25, 6)], FIELD)
-        foot = [(4.25, 13), (13.25, 13), (14, 14.25), (3.5, 14.25)]
-    return "\n".join([
-        f'<rect width="16" height="16" rx="3" fill="{FIELD}"/>',
-        polygon(outline, PAPER), polygon(mane, GOLD), eye, polygon(foot, PAPER),
-    ])
-
-
-def word_path(word, font_path, x):
-    # Outline and kern at source size, then fit the lettering to a 64-unit cap field.
+def lettering(font_path):
     with TTFont(font_path) as font:
         glyphs = font.getGlyphSet()
         cmap = font.getBestCmap()
-        kern = font["kern"].kernTables[0].kernTable
-        scale = 53 / font["head"].unitsPerEm
-        paths = []
-        previous = None
-        for letter in word:
-            name = cmap[ord(letter)]
-            x += kern.get((previous, name), 0) * scale
-            pen = SVGPathPen(glyphs, ntos=lambda n: f"{n:.2f}".rstrip("0").rstrip(".") or "0")
-            glyphs[name].draw(TransformPen(pen, Transform(scale, 0, 0, -scale, x, 49)))
-            paths.append(pen.getCommands())
-            x += glyphs[name].width * scale - 0.9
-            previous = name
-        return '<path d="' + "".join(paths) + '"/>', x
+        scale = 43 / font["OS/2"].sCapHeight
+        pen = SVGPathPen(glyphs, ntos=lambda n: f"{n:.2f}".rstrip("0").rstrip(".") or "0")
+        x = 70
+        for letter in "FIRST TWELVE":
+            glyph = glyphs[cmap[ord(letter)]]
+            glyph.draw(TransformPen(pen, Transform(scale, 0, 0, -scale, x, 53)))
+            x += glyph.width * scale - 0.9
+        return f'<path fill="currentColor" d="{pen.getCommands()}"/>', x
 
 
 def write_svg(filename, view_box, title, content):
@@ -100,26 +67,19 @@ def write_ico(frames):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--font-dir", type=Path, required=True)
-    fonts = parser.parse_args().font_dir
-
-    first, x = word_path("First", fonts / "LiberationSerif-Bold.ttf", 79)
-    twelve, x = word_path("Twelve", fonts / "LiberationSerif-BoldItalic.ttf", x + 12)
-    bounds = f"0 0 {int(x + 4)} 64"
-    # The header references the symbol to inherit its own light or dark text color.
+    word, width = lettering(PUBLIC / "fonts" / "barlow-condensed-black.woff")
+    bounds = f"0 0 {int(width + 3)} 64"
     signature = (
-        f'<defs><symbol id="signature" viewBox="{bounds}">\n'
-        f'<g transform="scale(4)">{knight()}</g>\n'
-        f'<g fill="currentColor">{first}\n{twelve}</g>\n</symbol></defs>\n'
-        '<style>.standalone{color:#202d27}@media(prefers-color-scheme:dark){.standalone{color:#f3f2e6}}</style>\n'
+        f'<defs><symbol id="signature" viewBox="{bounds}">'
+        f'<g transform="scale(4)">{flag("currentColor")}</g>{word}</symbol></defs>'
+        '<style>.standalone{color:#131532}@media(prefers-color-scheme:dark){.standalone{color:#faf4de}}</style>'
         '<use class="standalone" href="#signature"/>'
     )
     write_svg("first-twelve.svg", bounds, "First Twelve", signature)
-    compact = knight(compact=True)
-    write_svg("favicon.svg", "0 0 16 16", "First Twelve knight", compact)
-    write_ico([(size, rasterize(compact, size)) for size in (16, 32, 48)])
-    (PUBLIC / "apple-touch-icon.png").write_bytes(rasterize(knight(), 180, background=FIELD))
+    icon = f'<rect width="16" height="16" rx="2" fill="{FIELD}"/>{flag(PAPER)}'
+    write_svg("favicon.svg", "0 0 16 16", "First Twelve", icon)
+    write_ico([(size, rasterize(icon, size)) for size in (16, 32, 48)])
+    (PUBLIC / "apple-touch-icon.png").write_bytes(rasterize(icon, 180, background=FIELD))
 
 
 if __name__ == "__main__":

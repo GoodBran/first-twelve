@@ -3,6 +3,8 @@ import { makeUci } from 'chessops/util';
 import { addReview, example, playerChance, positionAt, practiceEpds, recentPracticeGames, repeatedHabit, replay, sameMove, turningPoint, turningPoints, type SavedReview } from '../src/core/gamePractice.ts';
 import { parseChessComPgn } from '../src/core/pgnParser.ts';
 import type { PositionEval } from '../src/core/types.ts';
+import { featuredGame, featuredQuestions, finishPly, sacrificePly } from '../src/core/featuredStudy.ts';
+import { parseSan } from 'chessops/san';
 
 const pgn = `[White "Visitor"]
 [Black "Student"]
@@ -16,6 +18,17 @@ function evaluation(epd: string, scoreCp: number, ...pvUci: string[]): PositionE
 }
 
 describe('full-game practice', () => {
+  it('takes the poster position through its forced reply to a playable mate in one', () => {
+    expect(featuredGame[sacrificePly].notation).toBe('5… Bxd1');
+    expect(featuredGame.slice(sacrificePly + 1).map(frame => frame.san)).toEqual(['Bxf7+', 'Ke7', 'Nd5#']);
+    for (const ply of [sacrificePly, finishPly] as const) {
+      const pos = positionAt(featuredGame[ply].fen);
+      for (const san of featuredQuestions[ply].choices) expect(parseSan(pos, san)).toBeDefined();
+    }
+    const replies = positionAt(featuredGame[sacrificePly + 1].fen).allDests();
+    expect([...replies.values()].flatMap(squares => [...squares])).toHaveLength(1);
+    expect(positionAt(featuredGame[finishPly + 1].fen).isCheckmate()).toBe(true);
+  });
   it('selects the latest three games of the player, across both colors', () => {
     const [game] = parseChessComPgn(pgn, {}).games;
     const games = ['04','03','01','02'].map((d, i) => ({
