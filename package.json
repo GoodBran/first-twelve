@@ -6,11 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "preview": "vite build && vite preview --outDir .cloudflare/output/v1/workers/default/assets",
     "test": "vitest run",
     "test:watch": "vitest",
     "build:eco": "tsx scripts/build-eco-db.ts",
-    "sync:stockfish": "node scripts/sync-stockfish.mjs"
+    "sync:stockfish": "node scripts/sync-stockfish.mjs",
+    "deploy": "pnpm sync:stockfish && tsc --noEmit && cf deploy"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.7.0",
@@ -22,12 +23,14 @@
     "stockfish": "^17.1.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.6",
     "@tailwindcss/vite": "^4.1.14",
     "@types/node": "^22.15.0",
+    "cf": "1.0.0-rc.6",
     "tailwindcss": "^4.1.14",
     "tsx": "^4.20.0",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5",
-    "vitest": "^3.2.4"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }

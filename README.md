@@ -27,9 +27,11 @@ pnpm build
 pnpm preview
 ```
 
-## Static Deployment
+## Deployment
 
-Both targets serve the exact same `dist/` static build with full multi-core Stockfish WASM worker parallelism:
+Live at **https://chess.goodbran.com**, served as a static-assets-only Cloudflare Worker (`first-twelve`) configured in `cloudflare.config.ts` and built with the Cloudflare Vite plugin.
 
-- **GitHub Pages:** Push to `main` (uses `.github/workflows/deploy-gh-pages.yml`).
-- **Cloudflare Workers Static Assets:** Run `npx wrangler deploy` (uses `wrangler.jsonc`).
+- **Automatic:** every push to `main` builds, tests, and deploys via `.github/workflows/deploy.yml`. Pull requests run the same checks plus a deploy dry run. Needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+- **Manual:** `pnpm run deploy` (uses your `cf auth login` session).
+
+Cache headers live in `public/_headers`.

@@ -1,0 +1,38 @@
+name: Deploy to Cloudflare
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      # public/stockfish/ is gitignored; pull the WASM build from node_modules.
+      - run: pnpm sync:stockfish
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
+      - run: pnpm exec cf build
+      - run: pnpm exec cf deploy --prebuilt --mode production --dry-run
+      - if: github.event_name != 'pull_request'
+        run: pnpm exec cf deploy --prebuilt --mode production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
