@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
+import { chessFallbacks, playRecording } from "../../ui/chessRecordings.js";
 
-// Interface sounds for Rails apps, synthesized live with the Web Audio API.
-// No audio files, no dependencies.
+// Recorded chess effects and synthesized interface sounds share a Web Audio output stage.
 //
 //   <body data-controller="sound">
 //     <button type="button" data-sound="tap">Publish</button>
@@ -1392,7 +1392,9 @@ export default class extends Controller {
           .trim()
           .replaceAll("-", "_");
     const resolved = resolve(key);
-    const recipe = custom || RECIPES[resolved];
+    const chessCue = !custom && Object.hasOwn(chessFallbacks, resolved);
+    const recipeName = chessCue ? chessFallbacks[resolved] : resolved;
+    const recipe = custom || RECIPES[recipeName];
     if (!recipe) return; // Unknown names are ignored quietly
 
     // The same cue twice within 35 ms is never intentional (two listeners reacting to one gesture),
@@ -1401,13 +1403,32 @@ export default class extends Controller {
     if (now - (lastEmittedAt[resolved] ?? -Infinity) < 35) return;
     lastEmittedAt[resolved] = now;
     const gain = Number.isFinite(parseFloat(volume)) ? parseFloat(volume) : 1; // 0 means silent, not "unset"
-    const decibels = Number.isFinite(parseFloat(trim)) ? parseFloat(trim) : trimOf(resolved);
-    const level = clamp(this.globalVolume * this.volumeValue * gain) * 10 ** (decibels / 20) * lightness(resolved);
-    if (level === 0) return;
+    const decibels = Number.isFinite(parseFloat(trim)) ? parseFloat(trim) : trimOf(recipeName);
+    const repetition = lightness(resolved);
+    const level = () => clamp(this.globalVolume * this.volumeValue * gain) * repetition;
+    if (level() === 0) return;
 
     // Autoplay rules: no sound before the first click or key press. The sound is dropped,
     // not queued, so a late page-load cue never surprises anyone.
-    if (!synth.play(recipe, level, parseFloat(pitch))) return;
+    if (chessCue) this.latestChessCue = now;
+    if (!synth.play((stage) => {
+      const strike = (buffer) => {
+        if (this.muted || (chessCue && this.latestChessCue !== now)) return;
+        if (!buffer) return voice(stage, recipe, level() * 10 ** (decibels / 20), parseFloat(pitch));
+
+        const gainNode = stage.context.createGain();
+        // Recordings are already mastered. Undo the synth's boost at the shared master.
+        gainNode.gain.value = level() / OUTPUT_GAIN;
+        const source = stage.context.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = Number.isFinite(parseFloat(pitch)) ? Math.min(4, Math.max(0.25, parseFloat(pitch))) : 1;
+        source.connect(gainNode).connect(stage.master);
+        source.onended = () => { source.disconnect(); gainNode.disconnect(); };
+        source.start();
+      };
+      if (chessCue) playRecording(stage.context, resolved, strike);
+      else strike(null);
+    })) return;
 
     this.echo(source);
     this.dispatch("played", { detail: { name: key } });
@@ -1504,7 +1525,7 @@ const synth = {
   stage: null,
 
   // Returns false when nothing could be played (blocked autoplay, no Web Audio).
-  play(recipe, level, pitch) {
+  play(strike) {
     if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return false;
 
     const stage = this.open();
@@ -1512,13 +1533,13 @@ const synth = {
 
     const { context } = stage;
     if (context.state === "running") {
-      voice(stage, recipe, level, pitch);
+      strike(stage);
     } else {
       // A browser can hold resume() until the next gesture. A sound that was meant for an earlier
       // moment is dropped then, so it never plays late.
       const requested = performance.now();
       context.resume().then(
-        () => performance.now() - requested < STALE_AFTER && voice(stage, recipe, level, pitch),
+        () => performance.now() - requested < STALE_AFTER && strike(stage),
         () => {},
       );
     }

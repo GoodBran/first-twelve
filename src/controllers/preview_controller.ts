@@ -56,7 +56,7 @@ export default class extends Controller {
     if (ply < 0 || ply >= positions.length || ply === this.ply) return;
     this.ply = ply;
     this.update();
-    playBoardMove();
+    playBoardMove(line[ply - 1]);
   }
 
   private update(): void {

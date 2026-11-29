@@ -10,7 +10,7 @@ import { readPracticeMove } from '../core/openingPractice.ts';
 import { store } from '../state/store.ts';
 import { replyPauseMs } from '../ui/boardMotion.ts';
 import { playableBoard } from '../ui/playableBoard.ts';
-import { playBoardMove } from '../ui/sound.ts';
+import { playBoardMove, playSound } from '../ui/sound.ts';
 import { routeChange } from '../ui/router.ts';
 
 const openingLesson = '/openings/black/courses/ruy-lopez/play';
@@ -107,6 +107,7 @@ export default class extends Controller<HTMLElement> {
     if (!move) return;
     const san = makeSan(pos, move);
     if (san !== featuredGame[this.ply + 1].san) {
+      playSound('retry');
       this.feedback = san + '. ' + question.hint;
       this.draw();
       return;
