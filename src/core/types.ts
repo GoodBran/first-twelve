@@ -184,6 +184,7 @@ export interface OpeningTreeVariationGroup {
 }
 
 export interface OpeningTreeFamilyNode {
+  priorityScore: number;
   id: string;
   family: string;
   gameCount: number;

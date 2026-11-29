@@ -4,7 +4,8 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import type { AnalysisFilters, Color, TimeClass } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { renderOpeningTree } from '../templates/openingTreeNode.ts';
-import { renderPracticeCard } from '../templates/practiceCard.ts';
+import { compactLayout } from './compact_disclosure_controller.ts';
+import { renderRankedFamily } from '../templates/practiceCard.ts';
 
 const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string }> = [
   { id: 'rapid', label: 'Rapid' },
@@ -47,10 +48,36 @@ export default class DashboardController extends Controller {
   declare readonly practiceListTarget: HTMLElement;
   declare readonly treeContainerTarget: HTMLElement;
 
+  private returnButton?: HTMLButtonElement;
+  private listScroll = 0;
+  private revealedFamilyKey: string | null = null;
+  private historySession = Math.random().toString(36);
+
+  private gamesChanged = () => {
+    this.historySession = Math.random().toString(36);
+    this.revealedFamilyKey = null;
+    this.workspaceTarget.dataset.mobileView = 'openings';
+    this.returnButton = undefined;
+    this.renderAll();
+  };
+
+  private restoreHistory = (event: PopStateEvent) => {
+    const entry = event.state?.openingReview;
+    if (entry?.session === this.historySession && store.reports.some(r => r.key === entry.key)) {
+      this.workspaceTarget.dataset.mobileView = 'board';
+      if (store.selectedVariationKey !== entry.key) store.selectVariation(entry.key);
+      if (compactLayout.matches) this.focusBoard();
+    } else if (this.workspaceTarget.dataset.mobileView === 'board') {
+      this.returnToList();
+    }
+  };
+
   private boundRender = this.renderAll.bind(this);
 
   connect(): void {
-    store.addEventListener('games:changed', this.boundRender);
+    store.addEventListener('games:changed', this.gamesChanged);
+    window.addEventListener('popstate', this.restoreHistory);
+    compactLayout.addEventListener('change', this.boundRender);
     store.addEventListener('filters:changed', this.boundRender);
     store.addEventListener('reports:updated', this.boundRender);
     store.addEventListener('selection:changed', this.boundRender);
@@ -58,7 +85,9 @@ export default class DashboardController extends Controller {
   }
 
   disconnect(): void {
-    store.removeEventListener('games:changed', this.boundRender);
+    store.removeEventListener('games:changed', this.gamesChanged);
+    window.removeEventListener('popstate', this.restoreHistory);
+    compactLayout.removeEventListener('change', this.boundRender);
     store.removeEventListener('filters:changed', this.boundRender);
     store.removeEventListener('reports:updated', this.boundRender);
     store.removeEventListener('selection:changed', this.boundRender);
@@ -100,8 +129,13 @@ export default class DashboardController extends Controller {
 
   private renderAll(): void {
     const hasGames = store.games.length > 0;
+    document.body.classList.toggle('desk-open', hasGames);
     this.emptyStateTarget.hidden = hasGames;
     this.workspaceTarget.hidden = !hasGames;
+    if (!store.reports.length) {
+      this.workspaceTarget.dataset.mobileView = 'openings';
+      this.returnButton = undefined;
+    }
     if (!hasGames) return;
 
     // Color toggle button state + stats
@@ -142,11 +176,11 @@ export default class DashboardController extends Controller {
       this.timeFiltersTarget,
     );
 
-    const reports = store.reports;
-    this.practiceCountTarget.textContent = String(reports.length);
+    const families = store.openingTree;
+    this.practiceCountTarget.textContent = String(families.length);
 
-    // Panel 1: Ranked "Needs Practice Most" cards (keyed repeat for zero flicker!)
-    if (reports.length === 0) {
+    // Keep expanded families and keyboard focus as engine results reorder the list.
+    if (!families.length) {
       render(
         html`
           <div class="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
@@ -160,14 +194,9 @@ export default class DashboardController extends Controller {
         html`
           <ul class="flex flex-col gap-2.5" role="list">
             ${repeat(
-              reports,
-              (r) => r.key,
-              (r) =>
-                renderPracticeCard(
-                  r,
-                  r.key === store.selectedVariationKey,
-                  (key) => this.inspect(key),
-                ),
+              families,
+              (family) => family.family,
+              (family) => renderRankedFamily(family, store.selectedVariationKey, this.inspect),
             )}
           </ul>
         `,
@@ -175,19 +204,59 @@ export default class DashboardController extends Controller {
       );
     }
 
+    const desktopSelection = compactLayout.matches ? null : store.selectedVariationKey;
+    if (desktopSelection && desktopSelection !== this.revealedFamilyKey) {
+      const family = this.practiceListTarget.querySelector<HTMLDetailsElement>(
+        '.ranked-family:has(.variation[aria-pressed="true"])',
+      );
+      if (family) family.open = true;
+    }
+    this.revealedFamilyKey = desktopSelection;
+
     // Panel 2: 3-Level Opening Hierarchy Tree (Rails Blocks tree_view)
     render(
-      renderOpeningTree(store.openingTree, store.selectedVariationKey, (key) =>
-        this.inspect(key),
-      ),
+      renderOpeningTree(families, store.selectedVariationKey, this.inspect),
       this.treeContainerTarget,
     );
   }
 
-  private inspect(key: string): void {
-    store.selectVariation(key);
-    if (matchMedia('(max-width: 790px)').matches) {
-      document.querySelector<HTMLElement>('#inspector')?.focus();
+  private inspect = (key: string, button: HTMLButtonElement): void => {
+    this.returnButton = button;
+    if (compactLayout.matches) {
+      this.listScroll = window.scrollY;
+      history.pushState({ ...history.state, openingReview: { session: this.historySession, key } }, '');
+      this.workspaceTarget.dataset.mobileView = 'board';
+    } else if (history.state?.openingReview?.session === this.historySession) {
+      history.replaceState({ ...history.state, openingReview: { session: this.historySession, key } }, '');
     }
+    store.selectVariation(key);
+    if (compactLayout.matches) this.focusBoard();
+  };
+
+  private focusBoard(): void {
+    this.element.querySelector<HTMLElement>('#inspector')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  showOpenings(): void {
+    if (history.state?.openingReview?.session === this.historySession) {
+      history.back();
+    } else {
+      this.returnToList();
+    }
+  }
+
+  private returnToList(): void {
+    this.workspaceTarget.dataset.mobileView = 'openings';
+    if (!compactLayout.matches) return;
+    const target = this.returnButton?.getClientRects().length
+      ? this.returnButton
+      : this.element.querySelector<HTMLElement>('#review-title');
+    target?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (this.workspaceTarget.dataset.mobileView !== 'openings') return;
+      window.scrollTo(0, this.listScroll);
+      target?.scrollIntoView({ block: 'nearest' });
+    });
   }
 }

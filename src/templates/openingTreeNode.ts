@@ -53,14 +53,14 @@ function renderLeafButton(
   v: VariationReport,
   label: string,
   selectedVariationKey: string | null,
-  onSelectVariation: (key: string) => void,
+  onSelectVariation: (key: string, button: HTMLButtonElement) => void,
 ): TemplateResult {
   const isSelected = v.key === selectedVariationKey;
   return html`
     <button
       type="button"
       data-tree-view-item
-      @click=${() => onSelectVariation(v.key)}
+      @click=${(event: MouseEvent) => onSelectVariation(v.key, event.currentTarget as HTMLButtonElement)}
       class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${isSelected
         ? 'bg-emerald-500/12 text-neutral-950 ring-1 ring-emerald-500/40 dark:bg-emerald-500/15 dark:text-white'
         : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800/70'}"
@@ -94,14 +94,14 @@ function renderLeafButton(
 function renderVariationGroup(
   group: OpeningTreeVariationGroup,
   selectedVariationKey: string | null,
-  onSelectVariation: (key: string) => void,
+  onSelectVariation: (key: string, button: HTMLButtonElement) => void,
 ): TemplateResult {
   // Single variation with no sibling sub-variations renders directly as a clean leaf
   if (group.leaves.length === 1) {
     const v = group.leaves[0];
     const label = v.opening.subvariation
-      ? `${v.opening.variation}, ${v.opening.subvariation}`
-      : v.opening.variation;
+      ? `${group.variation}, ${v.opening.subvariation}`
+      : group.variation;
     return renderLeafButton(v, label, selectedVariationKey, onSelectVariation);
   }
 
@@ -175,7 +175,7 @@ function renderVariationGroup(
 export function renderOpeningTree(
   families: OpeningTreeFamilyNode[],
   selectedVariationKey: string | null,
-  onSelectVariation: (key: string) => void,
+  onSelectVariation: (key: string, button: HTMLButtonElement) => void,
 ): TemplateResult {
   if (families.length === 0) {
     return html`

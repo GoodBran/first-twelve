@@ -6,7 +6,7 @@ import { store } from '../state/store.ts';
 
 export default class AnalysisController extends Controller {
   static targets = [
-    'bar',
+    'bar', 'dialog',
     'statusLabel',
     'playerSelect',
     'depthSelect',
@@ -20,7 +20,8 @@ export default class AnalysisController extends Controller {
   ];
 
   declare readonly barTarget: HTMLElement;
-  declare readonly statusLabelTarget: HTMLElement;
+  declare readonly dialogTarget: HTMLDialogElement;
+  declare readonly statusLabelTargets: HTMLElement[];
   declare readonly playerSelectTarget: HTMLSelectElement;
   declare readonly depthSelectTarget: HTMLSelectElement;
   declare readonly startBtnTarget: HTMLButtonElement;
@@ -45,6 +46,14 @@ export default class AnalysisController extends Controller {
     store.removeEventListener('games:changed', this.boundSync);
     store.removeEventListener('analysis:status', this.boundSync);
     store.removeEventListener('analysis:progress', this.boundProgress);
+  }
+
+  openSettings(): void {
+    this.dialogTarget.showModal();
+  }
+
+  closeSettings(): void {
+    this.dialogTarget.close();
   }
 
   onPlayerChange(event: Event): void {
@@ -99,9 +108,12 @@ export default class AnalysisController extends Controller {
     this.barTarget.hidden = !hasGames;
 
     const labels = { idle: 'Ready to analyze', running: 'Analyzing openings', paused: 'Analysis paused', done: 'Analysis complete' };
-    this.statusLabelTarget.textContent = labels[store.analysisStatus];
+    for (const label of this.statusLabelTargets) label.textContent = labels[store.analysisStatus];
 
-    if (!hasGames) return;
+    if (!hasGames) {
+      if (this.dialogTarget.open) this.closeSettings();
+      return;
+    }
 
     // Sync player dropdown
     const playerOptions = store.availablePlayers.map((p) => {

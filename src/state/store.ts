@@ -69,6 +69,7 @@ class AppStore extends EventTarget {
   drillActive = false;
 
   private inspected = false;
+  private deepRequest?: { epd: string; done: Promise<void> };
   private recomputeTimer: number | null = null;
 
   private emit(type: string, detail?: unknown): void {
@@ -323,14 +324,14 @@ class AppStore extends EventTarget {
       this.filters,
       24,
     );
-    this.openingTree = buildOpeningTree(this.reports);
+    this.openingTree = buildOpeningTree(this.reports, this.filters.sortBy);
 
     if (
       resetSelectionIfMissing ||
       !this.selectedVariationKey ||
       !this.reports.some((r) => r.key === this.selectedVariationKey)
     ) {
-      const top = this.reports[0] ?? null;
+      const top = this.openingTree[0]?.variations[0];
       if (top) {
         this.selectVariation(top.key, false);
       } else {
@@ -405,15 +406,24 @@ class AppStore extends EventTarget {
   }
 
   async requestDeepEval(epd: string): Promise<void> {
+    this.inspected = true;
     if (this.deepEvalMap.has(epd)) {
       this.emit('deep-eval:ready', this.deepEvalMap.get(epd));
       return;
     }
-    const result = await enginePool.analyzePositionDeep(epd, 16, 3);
-    if (result) {
-      this.deepEvalMap.set(epd, result);
-      this.evalMap.set(epd, result);
-      this.emit('deep-eval:ready', result);
+    if (this.deepRequest?.epd === epd) return this.deepRequest.done;
+    const done = enginePool.analyzePositionDeep(epd, 16, 3).then(result => {
+      if (result) {
+        this.deepEvalMap.set(epd, result);
+        this.evalMap.set(epd, result);
+        this.emit('deep-eval:ready', result);
+      }
+    });
+    this.deepRequest = { epd, done };
+    try {
+      await done;
+    } finally {
+      if (this.deepRequest?.done === done) this.deepRequest = undefined;
     }
   }
 

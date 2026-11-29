@@ -1,8 +1,9 @@
+import { compareOpenings, summarizeOpening } from './openingStats.ts';
 import type {
+  AnalysisFilters,
   ClassifiedOpening,
   EcoEpdMap,
   OpeningTreeFamilyNode,
-  OpeningTreeVariationGroup,
   ParsedMove,
   VariationReport,
 } from './types.ts';
@@ -126,108 +127,51 @@ export function classifyOpeningFromMoves(
   };
 }
 
-export function buildOpeningTree(reports: VariationReport[]): OpeningTreeFamilyNode[] {
-  const grouped = Map.groupBy(reports, (r) => r.opening.family);
+// ECO treats accepted/declined gambits and some move-order qualifiers as separate names.
+export function openingFamily(opening: ClassifiedOpening): string {
+  return opening.family.replace(/, with .*$| (Accepted|Declined)$/, '');
+}
+
+function branchName(opening: ClassifiedOpening, family: string): string {
+  const qualifier = opening.family.slice(family.length).replace(/^[, ]+/, '');
+  if (!qualifier) return opening.variation;
+  return opening.fullName.includes(':') ? qualifier + ' · ' + opening.variation : qualifier;
+}
+
+function summarizeLines(lines: VariationReport[]) {
+  const stats = summarizeOpening(lines.flatMap(line => line.gameAnalyses));
+  const worstHealth: VariationReport['health'] = (['weak', 'shaky', 'strong'] as const)
+    .find(health => lines.some(line => line.health === health)) ?? 'pending';
+  return { ...stats, worstHealth };
+}
+
+export function buildOpeningTree(
+  reports: VariationReport[],
+  sortBy: AnalysisFilters['sortBy'] = 'priority',
+): OpeningTreeFamilyNode[] {
+  const grouped = Map.groupBy(reports, (r) => openingFamily(r.opening));
   const families: OpeningTreeFamilyNode[] = [];
 
-  for (const [family, variations] of grouped.entries()) {
-    const sortedVars = variations.toSorted((a, b) => b.priorityScore - a.priorityScore);
-    const gameCount = sortedVars.reduce((acc, v) => acc + v.gameCount, 0);
-    const wins = sortedVars.reduce((acc, v) => acc + v.wins, 0);
-    const draws = sortedVars.reduce((acc, v) => acc + v.draws, 0);
-    const losses = sortedVars.reduce((acc, v) => acc + v.losses, 0);
-    const scoreRate = gameCount > 0 ? (wins + draws * 0.5) / gameCount : 0;
-
-    let weightedExitSum = 0;
-    let weightedDropSum = 0;
-    let evaluatedTotal = 0;
-    for (const v of sortedVars) {
-      if (v.evaluatedGames > 0 && v.avgExitEvalCp !== null && v.avgPeakDrop !== null) {
-        weightedExitSum += v.avgExitEvalCp * v.evaluatedGames;
-        weightedDropSum += v.avgPeakDrop * v.evaluatedGames;
-        evaluatedTotal += v.evaluatedGames;
-      }
-    }
-
-    const avgExitEvalCp = evaluatedTotal > 0 ? weightedExitSum / evaluatedTotal : null;
-    const avgPeakDrop = evaluatedTotal > 0 ? weightedDropSum / evaluatedTotal : null;
-
-    let worstHealth: OpeningTreeFamilyNode['worstHealth'] = 'pending';
-    if (sortedVars.some((v) => v.health === 'weak')) {
-      worstHealth = 'weak';
-    } else if (sortedVars.some((v) => v.health === 'shaky')) {
-      worstHealth = 'shaky';
-    } else if (sortedVars.some((v) => v.health === 'strong')) {
-      worstHealth = 'strong';
-    }
-
-    const varGroupsMap = Map.groupBy(sortedVars, (v) => v.opening.variation);
-    const groups: OpeningTreeVariationGroup[] = [];
-    for (const [variation, leaves] of varGroupsMap.entries()) {
-      const sortedLeaves = leaves.toSorted((a, b) => b.priorityScore - a.priorityScore);
-      const gGames = sortedLeaves.reduce((s, v) => s + v.gameCount, 0);
-      const gWins = sortedLeaves.reduce((s, v) => s + v.wins, 0);
-      const gDraws = sortedLeaves.reduce((s, v) => s + v.draws, 0);
-      const gLosses = sortedLeaves.reduce((s, v) => s + v.losses, 0);
-      let gExitSum = 0;
-      let gEvalCount = 0;
-      for (const v of sortedLeaves) {
-        if (v.evaluatedGames > 0 && v.avgExitEvalCp !== null) {
-          gExitSum += v.avgExitEvalCp * v.evaluatedGames;
-          gEvalCount += v.evaluatedGames;
-        }
-      }
-      const gWorst: OpeningTreeVariationGroup['worstHealth'] = sortedLeaves.some(
-        (v) => v.health === 'weak',
-      )
-        ? 'weak'
-        : sortedLeaves.some((v) => v.health === 'shaky')
-          ? 'shaky'
-          : sortedLeaves.some((v) => v.health === 'strong')
-            ? 'strong'
-            : 'pending';
-
-      groups.push({
-        id: `var-${family}-${variation}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        variation,
-        gameCount: gGames,
-        wins: gWins,
-        draws: gDraws,
-        losses: gLosses,
-        scoreRate: gGames > 0 ? (gWins + gDraws * 0.5) / gGames : 0,
-        avgExitEvalCp: gEvalCount > 0 ? gExitSum / gEvalCount : null,
-        worstHealth: gWorst,
-        leaves: sortedLeaves,
-      });
-    }
-
-    const sortedGroups = groups.toSorted(
-      (a, b) => (b.leaves[0]?.priorityScore ?? 0) - (a.leaves[0]?.priorityScore ?? 0),
-    );
+  for (const [family, lines] of grouped) {
+    const variations = lines.toSorted((a, b) => compareOpenings(a, b, sortBy));
+    const branches = Map.groupBy(variations, (line) => branchName(line.opening, family));
+    const groups = Array.from(branches, ([variation, leaves]) => ({
+      ...summarizeLines(leaves),
+      id: `var-${family}-${variation}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      variation,
+      leaves,
+    }));
 
     families.push({
+      ...summarizeLines(variations),
       id: `fam-${family.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       family,
-      gameCount,
-      wins,
-      draws,
-      losses,
-      scoreRate,
-      avgExitEvalCp,
-      avgPeakDrop,
-      worstHealth,
-      variations: sortedVars,
-      groups: sortedGroups,
+      variations,
+      groups: groups.toSorted((a, b) => compareOpenings(a, b, sortBy)),
     });
   }
 
-  // Sort families with weakest high-volume openings first
-  return families.toSorted((a, b) => {
-    const maxA = a.variations[0]?.priorityScore ?? 0;
-    const maxB = b.variations[0]?.priorityScore ?? 0;
-    if (Math.abs(maxB - maxA) > 0.01) return maxB - maxA;
-    return b.gameCount - a.gameCount;
-  });
+  return families.toSorted((a, b) => compareOpenings(a, b, sortBy) || a.family.localeCompare(b.family));
 }
 
 let cachedEcoMap: EcoEpdMap | null = null;

@@ -103,6 +103,25 @@
         <svg class="brand" width="216" height="40" role="img" aria-label="First Twelve">
           <use href="./first-twelve.svg#signature" width="100%" height="100%"></use>
         </svg>
+        <span class="desk-label">Study desk</span>
+        <details class="desk-menu compact-disclosure" data-controller="compact-disclosure"
+          data-action="click@window->compact-disclosure#dismissOutside keydown.esc@window->compact-disclosure#escape">
+          <summary>Tools</summary>
+          <div class="workspace-actions">
+            <button type="button" class="btn secondary" data-action="opening-practice#open">
+              <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Learn an opening
+            </button>
+            <button type="button" class="btn secondary" data-action="import#openImportDialog">
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Import games
+            </button>
+            <button type="button" class="btn secondary" data-analysis-target="bar" data-action="analysis#openSettings"
+              aria-haspopup="dialog" aria-controls="analysis-settings" aria-labelledby="desk-analysis-status desk-analysis-action" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>
+              <span id="desk-analysis-status" data-analysis-target="statusLabel" aria-live="polite">Analysis</span>
+              <span id="desk-analysis-action" class="visually-hidden">Open analysis settings</span>
+            </button>
+          </div>
+        </details>
         <div class="appearance-tools">
           <button
             type="button"
@@ -255,183 +274,117 @@
           </div>
         </div>
 
-        <section class="study-card" data-controller="preview" aria-labelledby="preview-title">
-          <div class="study-heading">
-            <div>
-              <p class="study-label">
-                <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Opening preview
-              </p>
-              <h2 id="preview-title">Italian Game</h2>
+        <details class="preview-disclosure compact-disclosure" data-controller="compact-disclosure" open>
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Preview the Italian Game</summary>
+          <section class="study-card" data-controller="preview" aria-labelledby="preview-title">
+            <div class="study-heading">
+              <div>
+                <p class="study-label">
+                  <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Opening preview
+                </p>
+                <h2 id="preview-title">Italian Game</h2>
+              </div>
+              <span class="eco-code" title="Opening classification">C50</span>
             </div>
-            <span class="eco-code" title="Opening classification">C50</span>
-          </div>
-          <div class="diagram">
-            <div class="diagram-ranks" aria-hidden="true">
-              <span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span
-              ><span>2</span><span>1</span>
+            <div class="diagram">
+              <div class="diagram-ranks" aria-hidden="true">
+                <span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span
+                ><span>2</span><span>1</span>
+              </div>
+              <div
+                class="diagram-board"
+                data-preview-target="board"
+                role="img"
+                aria-label="Italian Game opening position"
+              ></div>
+              <div class="diagram-files" aria-hidden="true">
+                <span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span
+                ><span>g</span><span>h</span>
+              </div>
             </div>
-            <div
-              class="diagram-board"
-              data-preview-target="board"
-              role="img"
-              aria-label="Italian Game opening position"
-            ></div>
-            <div class="diagram-files" aria-hidden="true">
-              <span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span
-              ><span>g</span><span>h</span>
+            <div class="study-controls">
+              <div class="notation" aria-label="Opening moves" data-preview-target="notation"></div>
+              <div class="step-buttons">
+                <button
+                  type="button"
+                  class="icon-button"
+                  data-action="preview#previous"
+                  aria-label="Previous preview move"
+                  title="Previous preview move"
+                  data-preview-target="previous"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg>
+                </button>
+                <button
+                  type="button"
+                  class="icon-button"
+                  data-action="preview#next"
+                  aria-label="Next preview move"
+                  title="Next preview move"
+                  data-preview-target="next"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="study-controls">
-            <div class="notation" aria-label="Opening moves" data-preview-target="notation"></div>
-            <div class="step-buttons">
-              <button
-                type="button"
-                class="icon-button"
-                data-action="preview#previous"
-                aria-label="Previous preview move"
-                title="Previous preview move"
-                data-preview-target="previous"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg>
-              </button>
-              <button
-                type="button"
-                class="icon-button"
-                data-action="preview#next"
-                aria-label="Next preview move"
-                title="Next preview move"
-                data-preview-target="next"
-              >
-                <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
-              </button>
-            </div>
-          </div>
-        </section>
+          </section>
+        </details>
       </section>
 
       <section hidden data-dashboard-target="workspace" class="workspace" aria-labelledby="review-title">
-        <div class="workspace-title">
-          <div>
-            <h1 id="review-title" tabindex="-1">Opening review</h1>
-            <p data-import-target="loadedSummary"></p>
-          </div>
-          <div class="workspace-actions">
-            <button type="button" class="btn secondary" data-action="opening-practice#open">
-              <svg class="icon" aria-hidden="true"><use href="#i-book" /></svg>Learn an opening
-            </button>
-            <button type="button" class="btn secondary" data-action="import#openImportDialog">
-              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Import games
-            </button>
-          </div>
-        </div>
-        <div class="engine-panel" data-analysis-target="bar" hidden>
-          <div class="engine-top">
-            <span class="engine-title"
-              ><svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>
-              <span data-analysis-target="statusLabel" role="status">Analysis</span></span
-            >
-            <div class="engine-actions">
-              <button class="btn small" data-analysis-target="startBtn" data-action="analysis#start">
-                Analyze
-              </button>
-              <button
-                class="btn small"
-                data-analysis-target="pauseBtn"
-                data-action="analysis#togglePause"
-                hidden
-              >
-                Pause
-              </button>
-              <button class="btn small" data-analysis-target="stopBtn" data-action="analysis#stop" hidden>
-                Stop
-              </button>
-            </div>
-          </div>
-          <div data-analysis-target="progressWrap" class="engine-progress-row" hidden>
-            <label for="engine-progress-bar" data-analysis-target="progressLabel"></label
-            ><span data-analysis-target="progressMeta"></span>
-            <progress
-              id="engine-progress-bar"
-              class="engine-progress"
-              data-analysis-target="progressBar"
-              max="1"
-              value="0"
-            ></progress>
-          </div>
-          <details class="settings">
-            <summary>
-              <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>Analysis settings
-            </summary>
-            <div class="settings-content">
-              <label
-                >Player<select
-                  data-analysis-target="playerSelect"
-                  data-action="analysis#onPlayerChange"
-                ></select
-              ></label>
-              <label
-                >Analysis depth<select
-                  data-analysis-target="depthSelect"
-                  data-action="analysis#onDepthChange"
-                >
-                  <option value="fast">Fast · 12</option>
-                  <option value="standard">Standard · 14</option>
-                  <option value="deep">Deep · 16</option>
-                </select></label
-              >
-              <button class="text-button" data-action="analysis#clearCache">Clear engine cache</button
-              ><button class="text-button danger" data-action="import#clearAll">Clear games</button>
-            </div>
-          </details>
-        </div>
         <div class="review-grid">
-          <section class="panel repertoire" aria-labelledby="openings-title">
-            <h2 id="openings-title" tabindex="-1">Your openings</h2>
-            <div class="side-toggle" role="group" aria-label="Played as">
-              <button data-color="white" data-dashboard-target="whiteBtn" data-action="dashboard#selectColor">
-                <i class="white-stone"></i>White <span data-dashboard-target="whiteMeta"></span>
-              </button>
-              <button data-color="black" data-dashboard-target="blackBtn" data-action="dashboard#selectColor">
-                <i class="black-stone"></i>Black <span data-dashboard-target="blackMeta"></span>
-              </button>
+          <section class="panel repertoire" aria-labelledby="review-title">
+            <div class="workspace-title">
+              <h1 id="review-title" tabindex="-1">Your openings</h1>
+              <p data-import-target="loadedSummary"></p>
             </div>
-            <input
-              type="search"
-              aria-label="Search opening name or ECO code"
-              placeholder="Search openings or ECO code"
-              data-dashboard-target="searchInput"
-              data-action="input->dashboard#onSearchInput"
-            />
-            <details class="settings">
-              <summary>
-                <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>Filters
-              </summary>
-              <div class="filter-controls">
-                <label
-                  >Sort by<select data-dashboard-target="sortSelect" data-action="dashboard#onSortChange">
-                    <option value="priority">Practice priority</option>
-                    <option value="evalDrop">Biggest drop</option>
-                    <option value="games">Most played</option>
-                    <option value="winRate">Lowest score</option>
-                  </select></label
-                >
-                <div
-                  role="group"
-                  aria-label="Time controls"
-                  class="chips"
-                  data-dashboard-target="timeFilters"
-                ></div>
-                <label
-                  >Minimum games <span data-dashboard-target="minGamesValue"></span
-                  ><input
-                    type="range"
-                    min="1"
-                    max="10"
-                    data-dashboard-target="minGamesInput"
-                    data-action="input->dashboard#onMinGamesInput"
-                /></label>
+            <div class="repertoire-toolbar">
+              <div class="side-toggle" role="group" aria-label="Played as">
+                <button data-color="white" data-dashboard-target="whiteBtn" data-action="dashboard#selectColor">
+                  <i class="white-stone"></i>White <span data-dashboard-target="whiteMeta"></span>
+                </button>
+                <button data-color="black" data-dashboard-target="blackBtn" data-action="dashboard#selectColor">
+                  <i class="black-stone"></i>Black <span data-dashboard-target="blackMeta"></span>
+                </button>
               </div>
-            </details>
+              <details class="settings repertoire-filters">
+                <summary>
+                  <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg><span class="filter-full">Search &amp; filters</span><span class="filter-short">Filters</span>
+                </summary>
+                <div class="filter-controls">
+                  <input
+                    type="search"
+                    aria-label="Search opening name or ECO code"
+                    placeholder="Search openings or ECO code"
+                    data-dashboard-target="searchInput"
+                    data-action="input->dashboard#onSearchInput"
+                  />
+                  <label
+                    >Sort by<select data-dashboard-target="sortSelect" data-action="dashboard#onSortChange">
+                      <option value="priority">Practice priority</option>
+                      <option value="evalDrop">Biggest drop</option>
+                      <option value="games">Most played</option>
+                      <option value="winRate">Lowest score</option>
+                    </select></label
+                  >
+                  <div
+                    role="group"
+                    aria-label="Time controls"
+                    class="chips"
+                    data-dashboard-target="timeFilters"
+                  ></div>
+                  <label
+                    >Minimum games per family <span data-dashboard-target="minGamesValue"></span
+                    ><input
+                      type="range"
+                      min="1"
+                      max="10"
+                      data-dashboard-target="minGamesInput"
+                      data-action="input->dashboard#onMinGamesInput"
+                  /></label>
+                </div>
+              </details>
+            </div>
             <div data-controller="tabs">
               <div class="tab-strip" role="tablist" aria-label="Opening list view" data-tabs-target="tabList">
                 <button
@@ -443,7 +396,7 @@
                   data-tabs-target="tab"
                   data-action="tabs#change"
                 >
-                  Ranked <span data-dashboard-target="practiceCount"></span></button
+                  Ranked families <span data-dashboard-target="practiceCount"></span></button
                 ><button
                   type="button"
                   role="tab"
@@ -483,12 +436,13 @@
             class="panel inspector"
             aria-label="Position review"
           >
-            <a class="back-to-openings text-button" href="#openings-title">Choose opening</a>
+            <button type="button" class="back-to-openings text-button" data-action="dashboard#showOpenings">
+              <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg>Back to openings
+            </button>
             <div data-board-inspector-target="header"></div>
             <div class="inspector-content" data-board-inspector-target="content">
-              <div data-board-inspector-target="mistakesStrip"></div>
-              <div class="position-grid">
-                <div>
+              <div class="position-grid" data-board-inspector-target="review">
+                <div class="board-column">
                   <div class="position-board">
                     <div data-board-inspector-target="boardHost" role="img"></div>
                     <div class="eval-track" aria-hidden="true">
@@ -548,18 +502,44 @@
                   </div>
                   <p class="move-caption" data-board-inspector-target="navMeta"></p>
                 </div>
-                <div class="move-notes">
-                  <div class="legend">
-                    <span><i></i>Played</span><span><i></i>Mistake</span><span><i></i>Best</span>
-                  </div>
-                  <div data-board-inspector-target="takeawayBox"></div>
-                  <p class="eval-label">
-                    White’s evaluation <b data-board-inspector-target="evalBarLabel">—</b>
-                  </p>
-                  <div data-board-inspector-target="chartHost"></div>
-                </div>
+                <aside class="position-insights" aria-label="Move insights">
+                  <div data-board-inspector-target="decision"></div>
+                  <details class="compact-disclosure review-notes" data-controller="compact-disclosure" open>
+                    <summary>Position analysis</summary>
+                    <div class="move-notes">
+                      <div data-board-inspector-target="mistakesStrip"></div>
+                      <div data-board-inspector-target="takeawayBox"></div>
+                      <p class="eval-label">
+                        White’s evaluation <b data-board-inspector-target="evalBarLabel">—</b>
+                      </p>
+                      <div data-board-inspector-target="chartHost"></div>
+                    </div>
+                  </details>
+                  <details class="settings review-games" data-controller="compact-disclosure" open>
+                    <summary>Games in this line <span data-board-inspector-target="gameCount"></span></summary>
+                    <div data-board-inspector-target="gamesList"></div>
+                  </details>
+                </aside>
               </div>
-              <div data-board-inspector-target="gamesList"></div>
+              <section class="compare-workspace" data-board-inspector-target="comparison" aria-label="Compare continuations" hidden>
+                <div class="compare-lines">
+                  <figure>
+                    <figcaption>Played in game <strong data-board-inspector-target="playedCaption"></strong></figcaption>
+                    <div class="compare-board" data-board-inspector-target="playedBoard" role="img"></div>
+                  </figure>
+                  <figure>
+                    <figcaption>Stockfish line <strong data-board-inspector-target="bestCaption"></strong></figcaption>
+                    <div class="compare-board" data-board-inspector-target="bestBoard" role="img"></div>
+                  </figure>
+                </div>
+                <div class="compare-controls">
+                  <div class="desk-switch" role="group" aria-label="Comparison position" data-board-inspector-target="compareSteps"></div>
+                  <button class="icon-button" type="button" data-action="board-inspector#flipBoard" aria-label="Flip both boards">
+                    <svg class="icon" aria-hidden="true"><use href="#i-flip" /></svg>
+                  </button>
+                </div>
+                <p class="move-caption" data-board-inspector-target="compareNote" role="status"></p>
+              </section>
             </div>
             <dialog
               data-board-inspector-target="drillDialog"
@@ -629,6 +609,65 @@
         </button>
       </header>
       <div data-opening-practice-target="view"></div>
+    </dialog>
+    <dialog class="modal engine-settings" id="analysis-settings" closedby="any"
+      aria-labelledby="analysis-settings-title" data-analysis-target="dialog">
+      <header>
+        <h2 id="analysis-settings-title">Analysis settings</h2>
+        <button type="button" class="icon-button" aria-label="Close analysis settings" data-action="analysis#closeSettings">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </header>
+      <p class="minor" data-analysis-target="statusLabel" role="status">Analysis</p>
+      <div class="engine-top">
+        <div class="engine-actions">
+          <button class="btn small" data-analysis-target="startBtn" data-action="analysis#start">
+            Analyze
+          </button>
+          <button
+            class="btn small"
+            data-analysis-target="pauseBtn"
+            data-action="analysis#togglePause"
+            hidden
+          >
+            Pause
+          </button>
+          <button class="btn small" data-analysis-target="stopBtn" data-action="analysis#stop" hidden>
+            Stop
+          </button>
+        </div>
+      </div>
+      <div data-analysis-target="progressWrap" class="engine-progress-row" hidden>
+        <label for="engine-progress-bar" data-analysis-target="progressLabel"></label
+        ><span data-analysis-target="progressMeta"></span>
+        <progress
+          id="engine-progress-bar"
+          class="engine-progress"
+          data-analysis-target="progressBar"
+          max="1"
+          value="0"
+        ></progress>
+      </div>
+      <div class="settings-content">
+        <label
+          >Player<select
+            data-analysis-target="playerSelect"
+            data-action="analysis#onPlayerChange"
+          ></select
+        ></label>
+        <label
+          >Analysis depth<select
+            data-analysis-target="depthSelect"
+            data-action="analysis#onDepthChange"
+          >
+            <option value="fast">Fast · 12</option>
+            <option value="standard">Standard · 14</option>
+            <option value="deep">Deep · 16</option>
+          </select></label
+        >
+        <button class="text-button" data-action="analysis#clearCache">Clear engine cache</button
+        ><button class="text-button danger" data-action="import#clearAll">Clear games</button>
+      </div>
     </dialog>
     <footer class="shell page-footer">
       <span

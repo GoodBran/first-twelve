@@ -501,7 +501,15 @@ const CLICK = {
 };
 
 // Recipes. Edit these to re-voice your whole app in one place.
+// A felted piece landing on wood. A capture adds a lighter piece-to-piece contact just before landing.
+const boardImpact = (layers) => tune(
+  cue(0.04, layers, { room: 0.14, vary: { pitch: 0.035, level: 0.045 } }),
+  { wood: 1, length: 0.85 },
+);
+
 export const RECIPES = {
+  move: boardImpact([tone(745, 0.06, 0.75)]),
+  capture: boardImpact([tone(1040, 0.04, 0.42), tone(720, 0.06, 0.85, { offset: 0.028 })]),
   // A tap: a firmer, brighter click over a short low thump, and a clear release. Like the tap cue
   // it is modelled on, but with no long note ringing after it: it is over when the finger lifts.
   tap: cue(TAP.gain, TAP.down, { release: TAP.up }),

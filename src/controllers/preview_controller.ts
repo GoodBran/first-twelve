@@ -7,7 +7,7 @@ import { makeFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { makeSquare } from 'chessops/util';
 import { html, render } from 'lit-html';
-import { playSound } from '../ui/sound.ts';
+import { playBoardMove } from '../ui/sound.ts';
 
 const line = ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'];
 const position = Chess.default();
@@ -56,7 +56,7 @@ export default class extends Controller {
     if (ply < 0 || ply >= positions.length || ply === this.ply) return;
     this.ply = ply;
     this.update();
-    playSound('tick');
+    playBoardMove();
   }
 
   private update(): void {

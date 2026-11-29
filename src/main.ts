@@ -13,6 +13,7 @@ import TreeViewController from './controllers/rb/tree_view_controller.js';
 // App Stimulus controllers
 import AnalysisController from './controllers/analysis_controller.ts';
 import BoardInspectorController from './controllers/board_inspector_controller.ts';
+import CompactDisclosureController from './controllers/compact_disclosure_controller.ts';
 import DashboardController from './controllers/dashboard_controller.ts';
 import OpeningPracticeController from './controllers/opening_practice_controller.ts';
 import ImportController from './controllers/import_controller.ts';
@@ -35,6 +36,7 @@ app.register('opening-practice', OpeningPracticeController);
 app.register('theme', ThemeController);
 app.register('import', ImportController);
 app.register('analysis', AnalysisController);
+app.register('compact-disclosure', CompactDisclosureController);
 app.register('dashboard', DashboardController);
 app.register('board-inspector', BoardInspectorController);
 

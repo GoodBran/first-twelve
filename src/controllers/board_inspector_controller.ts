@@ -1,6 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { Chessground } from '@lichess-org/chessground';
 import type { Api as ChessgroundApi } from '@lichess-org/chessground/api';
+import type { Config } from '@lichess-org/chessground/config';
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import { Chess, normalizeMove } from 'chessops/chess';
@@ -22,10 +23,14 @@ import type {
   VariationReport,
 } from '../core/types.ts';
 import { readPracticeMove } from '../core/openingPractice.ts';
-import { playSound } from '../ui/sound.ts';
+import { reviewLine, type ReviewFrame } from '../core/reviewLine.ts';
+import { compactLayout } from './compact_disclosure_controller.ts';
+import { playBoardMove } from '../ui/sound.ts';
 import { store } from '../state/store.ts';
 import { renderEvalChart } from '../templates/evalChart.ts';
 import { iconCheck, iconCopy, iconExternal, iconTarget } from '../templates/icons.ts';
+
+const moveAnnotation = { good: '', inaccuracy: '?!', mistake: '?', blunder: '??' };
 
 function uciToArrow(uci: string | null, brush: 'red' | 'green' | 'blue'): DrawShape | null {
   if (!uci || uci.length < 4) return null;
@@ -47,12 +52,15 @@ export default class BoardInspectorController extends Controller {
     'takeawayBox',
     'chartHost',
     'gamesList',
+    'gameCount',
     'drillDialog',
     'drillBoardHost',
     'drillTitle',
     'drillPrompt',
     'drillFeedback',
     'drillProgress', 'content', 'first', 'previous', 'next', 'drillInput', 'drillSubmit', 'drillNext',
+    'decision', 'review', 'comparison', 'compareSteps', 'compareNote',
+    'playedBoard', 'bestBoard', 'playedCaption', 'bestCaption',
   ];
 
   declare readonly headerTarget: HTMLElement;
@@ -64,6 +72,7 @@ export default class BoardInspectorController extends Controller {
   declare readonly takeawayBoxTarget: HTMLElement;
   declare readonly chartHostTarget: HTMLElement;
   declare readonly gamesListTarget: HTMLElement;
+  declare readonly gameCountTarget: HTMLElement;
   declare readonly drillDialogTarget: HTMLDialogElement;
   declare readonly drillBoardHostTarget: HTMLElement;
   declare readonly drillTitleTarget: HTMLElement;
@@ -78,8 +87,22 @@ export default class BoardInspectorController extends Controller {
   declare readonly drillInputTarget: HTMLInputElement;
   declare readonly drillSubmitTarget: HTMLButtonElement;
   declare readonly drillNextTarget: HTMLButtonElement;
+  declare readonly decisionTarget: HTMLElement;
+  declare readonly reviewTarget: HTMLElement;
+  declare readonly comparisonTarget: HTMLElement;
+  declare readonly compareStepsTarget: HTMLElement;
+  declare readonly compareNoteTarget: HTMLElement;
+  declare readonly playedBoardTarget: HTMLElement;
+  declare readonly bestBoardTarget: HTMLElement;
+  declare readonly playedCaptionTarget: HTMLElement;
+  declare readonly bestCaptionTarget: HTMLElement;
 
   private cg: ChessgroundApi | null = null;
+  private playedCg: ChessgroundApi | null = null;
+  private bestCg: ChessgroundApi | null = null;
+  private comparing = false;
+  private compareStep = 1;
+  private compareDepthRequest: string | null = null;
   private drillCg: ChessgroundApi | null = null;
   private boardResizeObserver: ResizeObserver | null = null;
   private flipped = false;
@@ -90,18 +113,23 @@ export default class BoardInspectorController extends Controller {
 
   private boundRender = this.renderAll.bind(this);
   private boundKeydown = this.handleKeydown.bind(this);
+  private reviewSelection = () => {
+    this.comparing = false;
+    this.compareDepthRequest = null;
+    this.renderAll();
+  };
 
   connect(): void {
-    store.addEventListener('selection:changed', this.boundRender);
+    store.addEventListener('selection:changed', this.reviewSelection);
+    compactLayout.addEventListener('change', this.reviewSelection);
     this.drillDialogTarget.addEventListener('close', this.resetDrillBoard);
     store.addEventListener('reports:updated', this.boundRender);
     store.addEventListener('deep-eval:ready', this.boundRender);
     window.addEventListener('keydown', this.boundKeydown);
 
-    // The workspace can still be hidden when the first selection arrives.
-    // Chessground observes subsequent resizes after mounting.
+    // A selection can change while the compact layout is showing only the list.
     this.boardResizeObserver = new ResizeObserver(() => {
-      if (!this.cg && this.boardHostTarget.clientWidth) this.renderAll();
+      if (this.boardHostTarget.clientWidth) this.renderAll();
     });
     this.boardResizeObserver.observe(this.boardHostTarget);
 
@@ -110,35 +138,93 @@ export default class BoardInspectorController extends Controller {
   }
 
   disconnect(): void {
-    store.removeEventListener('selection:changed', this.boundRender);
+    store.removeEventListener('selection:changed', this.reviewSelection);
+    compactLayout.removeEventListener('change', this.reviewSelection);
     this.drillDialogTarget.removeEventListener('close', this.resetDrillBoard);
     store.removeEventListener('reports:updated', this.boundRender);
     store.removeEventListener('deep-eval:ready', this.boundRender);
     window.removeEventListener('keydown', this.boundKeydown);
     this.boardResizeObserver?.disconnect();
     this.cg?.destroy();
+    this.cg = null;
+    this.playedCg?.destroy();
+    this.playedCg = null;
+    this.bestCg?.destroy();
+    this.bestCg = null;
     this.drillCg?.destroy();
   }
 
-  private ensureBoardMounted(): ChessgroundApi | null {
-    if (this.boardHostTarget.clientWidth <= 0) {
-      return null;
-    }
-    if (!this.cg) {
+  private updateBoard(host: HTMLElement, board: ChessgroundApi | null, config: Config): ChessgroundApi | null {
+    if (!host.clientWidth) return board;
+    if (!board) {
       const mount = document.createElement('div');
       mount.className = 'board-mount';
-      this.boardHostTarget.replaceChildren(mount);
-      this.cg = Chessground(mount, {
+      host.replaceChildren(mount);
+      return Chessground(mount, {
         viewOnly: true,
         coordinates: true,
         animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 180 },
-        drawable: {
-          enabled: true,
-          visible: true,
-        },
+        ...config,
       });
     }
-    return this.cg;
+    board.set(config);
+    return board;
+  }
+
+  private async setComparing(compare: boolean): Promise<void> {
+    if (this.comparing === compare) return;
+    this.comparing = compare;
+    this.compareStep = 1;
+    const { game, ply } = this.getCurrentContext();
+    const epd = game?.moves[ply - 1]?.epdBefore;
+    this.compareDepthRequest = compare && epd && !store.deepEvalMap.has(epd) ? epd : null;
+    this.renderAll();
+    if (compare && epd) {
+      await store.requestDeepEval(epd);
+      if (this.compareDepthRequest === epd) {
+        this.compareDepthRequest = null;
+        this.renderAll();
+      }
+    }
+  }
+
+  private renderComparison(game: ParsedGame, ply: number, frames: ReviewFrame[], orientation: 'white' | 'black'): void {
+    const move = game.moves[ply - 1];
+    const reply = game.moves[ply];
+    const available = Math.min(frames.length, reply ? 2 : 1);
+    const step = Math.min(this.compareStep, available);
+    const played = step === 2 ? reply : step === 1 ? move : null;
+    const best = frames[step - 1];
+    const before = `Before ${move.moveNumber}${move.color === 'white' ? '.' : '…'} ${move.san}`;
+    const playedLabel = played ? `${played.moveNumber}${played.color === 'white' ? '.' : '…'} ${played.san}` : before;
+    const movePrefix = `${move.moveNumber}${move.color === 'white' ? '.' : '…'} ${move.san}`;
+    const continuation = (first: string, second: string, san: string) =>
+      first + ' ' + (move.color === 'white' ? san : second);
+    this.playedCaptionTarget.textContent = step === 2 ? continuation(movePrefix, playedLabel, reply.san) : playedLabel;
+    this.bestCaptionTarget.textContent = step === 2 ? continuation(frames[0].notation, best.notation, best.san) : best?.notation ?? before;
+    const config = (fen: string, uci?: string): Config => ({
+      fen, orientation,
+      lastMove: uci ? [uci.slice(0, 2) as Key, uci.slice(2, 4) as Key] : undefined,
+    });
+    this.playedCg = this.updateBoard(this.playedBoardTarget, this.playedCg, config(played?.fenAfter ?? move.fenBefore, played?.uci));
+    this.bestCg = this.updateBoard(this.bestBoardTarget, this.bestCg, config(best?.fen ?? move.fenBefore, best?.uci));
+    this.playedBoardTarget.setAttribute('aria-label', 'Game position · ' + playedLabel);
+    this.bestBoardTarget.setAttribute('aria-label', 'Stockfish position · ' + this.bestCaptionTarget.textContent);
+    render(html`${['Before', 'Move', 'Reply'].map((label, index) => html`
+      <button type="button" aria-pressed=${index === step} ?disabled=${index > available}
+        @click=${() => {
+          if (index === step) return;
+          this.compareStep = index;
+          const nextMove = index === 2 ? reply : move;
+          playBoardMove(index > step ? nextMove?.san : undefined);
+          this.renderAll();
+        }}>${label}</button>
+    `)}`, this.compareStepsTarget);
+    this.compareNoteTarget.textContent = !reply ? 'The game ends after this move.'
+      : available < 2 ? (this.compareDepthRequest ? 'Stockfish is analyzing this position…' : 'An engine continuation is unavailable for this position.')
+      : step === 0 ? 'Both lines start from this position.'
+      : step === 1 ? (played?.san === best?.san ? 'The played move matches Stockfish’s choice.' : 'Both boards show the position after the first move.')
+      : 'The game reply and Stockfish’s reply are shown side by side.';
   }
 
   private installDialogLightDismissFallback(dialog: HTMLDialogElement): void {
@@ -168,6 +254,13 @@ export default class BoardInspectorController extends Controller {
       document.querySelector('dialog[open]') || !this.element.contains(event.target as Node)) return;
     const tag = (event.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (this.comparing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const buttons = Array.from(this.compareStepsTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
+      const step = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+      event.preventDefault();
+      buttons[step + (event.key === 'ArrowLeft' ? -1 : 1)]?.click();
+      return;
+    }
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
       this.prevMove();
@@ -203,30 +296,33 @@ export default class BoardInspectorController extends Controller {
   }
 
   firstMove(): void {
-    const { game } = this.getCurrentContext();
-    if (!game) return;
+    const { game, ply } = this.getCurrentContext();
+    if (!game || ply <= 1) return;
     store.selectGameAndPly(game.id, 1);
+    playBoardMove();
   }
 
   prevMove(): void {
     const { game, ply } = this.getCurrentContext();
     if (!game || ply <= 1) return;
     store.selectGameAndPly(game.id, ply - 1);
-    playSound('tick');
+    playBoardMove(game.moves[ply - 2].san);
   }
 
   nextMove(): void {
     const { game, ply } = this.getCurrentContext();
     if (!game || ply >= game.moves.length) return;
     store.selectGameAndPly(game.id, ply + 1);
-    playSound('tick');
+    playBoardMove(game.moves[ply - 1]?.san);
   }
 
   lastOpeningMove(): void {
-    const { game, analysis } = this.getCurrentContext();
+    const { game, analysis, ply } = this.getCurrentContext();
     if (!game) return;
     const target = analysis?.openingWindowEndPly ?? Math.min(game.moves.length, 24);
+    if (ply === target) return;
     store.selectGameAndPly(game.id, target);
+    playBoardMove();
   }
 
   flipBoard(): void {
@@ -379,7 +475,7 @@ export default class BoardInspectorController extends Controller {
     this.drillCg?.set({ fen: makeFen(pos.toSetup()), movable: { color: undefined, dests: new Map() } });
     this.drillCg?.setAutoShapes([]);
     this.drillInputTarget.disabled = this.drillSubmitTarget.disabled = true;
-    playSound(correct ? 'success' : 'error');
+    playBoardMove(playedSan);
     render(correct
       ? html`<strong>${playedSan}</strong> is a good move. ${item.pvSan.slice(0, 4).join(' ')}`
       : html`You played <strong>${playedSan}</strong>. Try <strong>${item.bestMoveSan ?? item.bestMoveUci}</strong>.`,
@@ -424,31 +520,23 @@ export default class BoardInspectorController extends Controller {
     // Header
     render(
       html`
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-md bg-neutral-900 px-2 py-0.5 font-mono text-xs font-semibold text-white dark:bg-white dark:text-neutral-900">
-                ${report.opening.eco}
-              </span>
-              <span class="text-sm font-medium text-neutral-500 dark:text-neutral-400">Position review</span>
-            </div>
-            <h2 class="mt-1 text-lg font-bold tracking-tight text-neutral-950 dark:text-white">
-              ${report.opening.fullName}
-            </h2>
-            <p class="mt-0.5 font-mono text-xs text-neutral-500 dark:text-neutral-400">
-              ${report.opening.canonicalPgn}
+        <div class="position-heading">
+          <div class="opening-heading">
+            <p class="opening-context"><b>${report.opening.eco}</b>
+              ${report.opening.subvariation ? [report.opening.family, report.opening.variation].join(' · ')
+                : report.opening.fullName !== report.opening.family ? report.opening.family : 'Opening review'}
             </p>
+            <h2>${report.opening.subvariation ?? (report.opening.family === report.opening.fullName ? report.opening.family : report.opening.variation)}</h2>
           </div>
-
-          <div class="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              ?hidden=${!report.mistakeClusters.some(item => item.bestMoveUci)}
-              @click=${() => this.openDrill()}
-              class="btn primary small"
-            >
-              ${iconTarget('size-3.5')}
-              <span>Practice moves</span>
+          <div class="position-actions">
+            <div class="desk-switch mode-switch" role="group" aria-label="Board view">
+              <button type="button" aria-pressed=${!this.comparing} @click=${() => this.setComparing(false)}>Review</button>
+              <button type="button" aria-pressed=${this.comparing} ?disabled=${!moveObj}
+                @click=${() => this.setComparing(true)}>Compare</button>
+            </div>
+            <button type="button" ?hidden=${!report.mistakeClusters.some(item => item.bestMoveUci)}
+              @click=${() => this.openDrill()} class="btn small practice-moves" aria-label="Practice moves">
+              ${iconTarget('size-3.5')} Practice
             </button>
           </div>
         </div>
@@ -477,7 +565,7 @@ export default class BoardInspectorController extends Controller {
                       : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800/70 dark:text-neutral-300'}"
                   >
                     <span class="font-mono">
-                      ${c.moveNumber}.${c.ply % 2 === 0 ? '..' : ''} ${c.playedSan}?
+                      ${c.moveNumber}.${c.ply % 2 === 0 ? '..' : ''} ${c.playedSan}${moveAnnotation[c.severity]}
                     </span>
                     <span class="text-xs text-rose-700 dark:text-rose-400">
                       -${Math.round(c.avgWinPctLoss)}%
@@ -518,14 +606,21 @@ export default class BoardInspectorController extends Controller {
       : report.userColor;
 
     const shapes: DrawShape[] = [];
-    const bestUci = deepEval?.bestMoveUci ?? moveEval?.bestMoveUci ?? baseEval?.bestMoveUci ?? null;
+    const line = reviewLine(displayFen, baseEval, moveEval?.bestMoveUci ?? null);
+    const best = line.frames[0];
+    const bestUci = best?.uci ?? null;
+    const sameMove = !!best && moveObj?.san === best.san;
+    const severity = moveEval?.isUserMove && !sameMove ? moveEval.severity : 'good';
+    this.reviewTarget.hidden = this.comparing;
+    this.comparisonTarget.hidden = !this.comparing;
+    if (this.comparing && moveObj) this.renderComparison(game, ply, line.frames, orientation);
     if (moveObj) {
-      const isBad = moveEval && moveEval.isUserMove && moveEval.severity !== 'good';
+      const isBad = severity !== 'good';
       const playedBrush = isBad ? 'red' : 'blue';
       const playedArrow = uciToArrow(moveObj.uci, playedBrush);
       if (playedArrow) shapes.push(playedArrow);
     }
-    if (bestUci && bestUci !== moveObj?.uci) {
+    if (bestUci && !sameMove) {
       const bestArrow = uciToArrow(bestUci, 'green');
       if (bestArrow) shapes.push(bestArrow);
     }
@@ -533,8 +628,7 @@ export default class BoardInspectorController extends Controller {
     this.firstTarget.disabled = this.previousTarget.disabled = ply <= 1;
     this.nextTarget.disabled = ply >= game.moves.length;
     this.boardHostTarget.setAttribute('aria-label', `Position before ${moveObj?.san ?? 'move one'}, ${moveObj?.color ?? 'white'} to play`);
-    const board = this.ensureBoardMounted();
-    board?.set({
+    this.cg = this.updateBoard(this.boardHostTarget, this.cg, {
       fen: displayFen,
       orientation,
       lastMove: prevMove
@@ -562,10 +656,23 @@ export default class BoardInspectorController extends Controller {
     }
 
     // Takeaway & MultiPV Candidate Lines Box
-    const bestSan =
-      (bestUci ? uciLineToSan(displayFen, [bestUci], 1)[0] : null) ??
-      moveEval?.bestMoveSan ??
-      null;
+    const annotation = moveAnnotation[severity];
+    const turn = moveObj ? `${moveObj.moveNumber}${moveObj.color === 'white' ? '.' : '…'}` : '';
+    render(html`
+      <div class="decision-title"><h3><span class="desk-review-label">Move review</span><span class="mobile-turn">${moveObj?.color === 'black' ? 'Black' : 'White'} to play</span></h3>
+        ${severity !== 'good' ? html`<span class="loss-label">${severity}</span>` : ''}
+      </div>
+      <div class="decision-pair" aria-live="polite" aria-atomic="true">
+        <div class="decision-choice played" data-severity=${severity}><span>Played</span>
+          <strong>${turn} ${moveObj?.san ?? '—'}${annotation}</strong></div>
+        <div class="decision-choice best"><span>Engine choice</span>
+          <strong>${best?.notation ?? '—'}</strong></div>
+      </div>
+      <p class="decision-note">${sameMove ? 'The played move matches Stockfish’s choice.'
+        : line.explanation || (moveEval && severity !== 'good'
+          ? `Estimated win chance fell from ${Math.round(moveEval.winPctBefore)}% to ${Math.round(moveEval.winPctAfter)}%.`
+          : !best ? 'The engine choice appears when this position is evaluated.' : '')}</p>
+    `, this.decisionTarget);
     const multiPv = deepEval?.multiPv ?? [];
     const userSign = report.userColor === 'white' ? 1 : -1;
 
@@ -574,7 +681,7 @@ export default class BoardInspectorController extends Controller {
         <div class="space-y-2.5 rounded-xl border border-neutral-200 bg-neutral-50/80 p-3 dark:border-neutral-800 dark:bg-neutral-950/70">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              Move review
+              Opening line
             </div>
             <button
               type="button"
@@ -594,44 +701,7 @@ export default class BoardInspectorController extends Controller {
             </button>
           </div>
 
-          ${
-            moveObj && moveEval && moveEval.isUserMove && moveEval.severity !== 'good'
-              ? html`
-                  <div class="flex flex-wrap items-center gap-2 text-sm">
-                    <span class="rounded-md bg-rose-500/15 px-2 py-0.5 font-mono font-semibold text-rose-700 dark:text-rose-300">
-                      Played ${moveObj.moveNumber}.${moveObj.color === 'black' ? '..' : ''} ${moveObj.san}${moveEval.severity === 'blunder' ? '??' : '?'}
-                    </span>
-                    <span class="text-neutral-400" aria-hidden="true">→</span>
-                    ${
-                      bestSan
-                        ? html`
-                            <span class="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono font-semibold text-emerald-800 dark:text-emerald-300">
-                              Best: ${bestSan}
-                            </span>
-                          `
-                        : ''
-                    }
-                    <span class="ml-auto font-mono text-xs font-semibold text-rose-700 dark:text-rose-400">
-                      -${Math.round(moveEval.winPctLoss)}% win chance
-                    </span>
-                  </div>
-                `
-              : html`
-                  <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-700 dark:text-neutral-300">
-                    ${
-                      moveObj
-                        ? html`<span>Played <strong class="font-mono">${moveObj.moveNumber}.${moveObj.color === 'black' ? '..' : ''} ${moveObj.san}</strong></span>`
-                        : ''
-                    }
-                    ${
-                      bestSan
-                        ? html`<span class="text-neutral-400">•</span><span>Best move <strong class="font-mono text-emerald-700 dark:text-emerald-400">${bestSan}</strong></span>`
-                        : ''
-                    }
-                  </div>
-                `
-          }
-
+          <p class="move-caption">${report.opening.canonicalPgn}</p>
           ${
             multiPv.length > 0
               ? html`
@@ -679,14 +749,10 @@ export default class BoardInspectorController extends Controller {
     );
 
     // Games in this variation
+    this.gameCountTarget.textContent = String(report.gameCount);
     render(
       html`
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-              Games (${report.games.length})
-            </h3>
-          </div>
           <ul class="max-h-44 space-y-1 overflow-y-auto pr-1" role="list">
             ${report.games.map((g) => {
               const ga = report.gameAnalyses.find((a) => a.gameId === g.id);

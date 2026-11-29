@@ -2,6 +2,8 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
+import { openingFamily } from './openingClassifier.ts';
+import { compareOpenings, summarizeOpening } from './openingStats.ts';
 import type {
   AnalysisFilters,
   Color,
@@ -298,10 +300,10 @@ export function buildVariationReports(
   const timeSet = new Set(filters.timeClasses);
   const query = filters.searchQuery.trim().toLowerCase();
 
-  const matchingGames: Array<{ game: ParsedGame; color: Color }> = [];
+  const userColor = filters.color;
+  const matchingGames: ParsedGame[] = [];
   for (const game of games) {
-    const color = getUserColor(game, playerName);
-    if (!color || color !== filters.color) continue;
+    if (getUserColor(game, playerName) !== userColor) continue;
     if (timeSet.size > 0 && !timeSet.has(game.timeClass)) continue;
     if (
       query &&
@@ -310,88 +312,20 @@ export function buildVariationReports(
     ) {
       continue;
     }
-    matchingGames.push({ game, color });
+    matchingGames.push(game);
   }
 
-  const grouped = Map.groupBy(matchingGames, (item) => item.game.opening.key);
+  // A family can meet the minimum through several individually rare lines.
+  const families = Map.groupBy(matchingGames, game => openingFamily(game.opening));
+  const eligibleGames = Array.from(families.values()).filter((games) => games.length >= filters.minGames).flat();
+  const grouped = Map.groupBy(eligibleGames, game => game.opening.key);
   const reports: VariationReport[] = [];
 
-  for (const [, items] of grouped.entries()) {
-    if (items.length < filters.minGames) continue;
-
-    const userColor = items[0].color;
-    const opening = items[0].game.opening;
-    const varGames = items.map((i) => i.game);
-
-    let wins = 0;
-    let draws = 0;
-    let losses = 0;
-    const gameAnalyses: GameOpeningAnalysis[] = [];
-
-    for (const g of varGames) {
-      const outcome = getGameOutcome(g, userColor);
-      if (outcome === 'win') wins++;
-      else if (outcome === 'draw') draws++;
-      else losses++;
-
-      gameAnalyses.push(analyzeGameOpening(g, userColor, evalMap, maxPly));
-    }
-
-    const gameCount = varGames.length;
-    const winRate = wins / gameCount;
-    const scoreRate = (wins + draws * 0.5) / gameCount;
-
-    const evaluated = gameAnalyses.filter((ga) => ga.evaluatedPlies >= 2);
-    const evaluatedGames = evaluated.length;
-
-    let avgPeakDrop: number | null = null;
-    let avgExitEvalCp: number | null = null;
-    let avgExitWinPct: number | null = null;
-    let mistakeRate: number | null = null;
-    let health: VariationReport['health'] = 'pending';
-    let priorityScore = 0;
-
-    const resultDeficit = Math.max(0, 50 - scoreRate * 100);
-    const freqWeight = Math.log2(gameCount + 1);
-
-    if (evaluatedGames > 0) {
-      avgPeakDrop =
-        evaluated.reduce((sum, ga) => sum + ga.peakUserWinLoss, 0) / evaluatedGames;
-
-      const withExit = evaluated.filter(
-        (ga) => ga.openingExitCpUser !== null && ga.openingExitWinPct !== null,
-      );
-      if (withExit.length > 0) {
-        avgExitEvalCp =
-          withExit.reduce((sum, ga) => sum + (ga.openingExitCpUser ?? 0), 0) /
-          withExit.length;
-        avgExitWinPct =
-          withExit.reduce((sum, ga) => sum + (ga.openingExitWinPct ?? 50), 0) /
-          withExit.length;
-      }
-
-      const gamesWithMistake = evaluated.filter((ga) => ga.peakUserWinLoss >= 15).length;
-      mistakeRate = gamesWithMistake / evaluatedGames;
-
-      const exitDeficit = avgExitWinPct !== null ? Math.max(0, 50 - avgExitWinPct) : 0;
-      const enginePain = 0.62 * avgPeakDrop + 0.38 * exitDeficit;
-      const combinedSeverity = 0.85 * enginePain + 0.15 * resultDeficit;
-
-      if (avgPeakDrop >= 16 || (avgExitEvalCp !== null && avgExitEvalCp <= -110)) {
-        health = 'weak';
-      } else if (avgPeakDrop >= 10 || (avgExitEvalCp !== null && avgExitEvalCp <= -35)) {
-        health = 'shaky';
-      } else {
-        health = 'strong';
-      }
-
-      // Ensure genuine opening leaks always outrank solid openings lost later in the endgame
-      const healthMultiplier = health === 'weak' ? 1.4 : health === 'shaky' ? 1.05 : 0.4;
-      priorityScore = combinedSeverity * freqWeight * healthMultiplier;
-    } else {
-      // Instant pass before Stockfish finishes: rank by result deficit * frequency
-      priorityScore = resultDeficit * freqWeight;
-    }
+  for (const varGames of grouped.values()) {
+    const opening = varGames[0].opening;
+    const gameAnalyses = varGames.map((game) => analyzeGameOpening(game, userColor, evalMap, maxPly));
+    const stats = summarizeOpening(gameAnalyses);
+    const { gameCount } = stats;
 
     const confidence: VariationReport['confidence'] =
       gameCount >= 6 ? 'high' : gameCount >= 3 ? 'medium' : 'low';
@@ -403,38 +337,15 @@ export function buildVariationReports(
       userColor,
       opening,
       games: varGames,
-      gameCount,
-      wins,
-      draws,
-      losses,
-      winRate,
-      scoreRate,
-      evaluatedGames,
-      avgPeakDrop,
-      avgExitEvalCp,
-      avgExitWinPct,
-      mistakeRate,
-      priorityScore,
-      health,
+      ...stats,
+      winRate: stats.wins / gameCount,
       confidence,
       mistakeClusters,
       gameAnalyses,
     });
   }
 
-  return reports.toSorted((a, b) => {
-    switch (filters.sortBy) {
-      case 'evalDrop':
-        return (b.avgPeakDrop ?? -1) - (a.avgPeakDrop ?? -1) || b.gameCount - a.gameCount;
-      case 'games':
-        return b.gameCount - a.gameCount || b.priorityScore - a.priorityScore;
-      case 'winRate':
-        return a.scoreRate - b.scoreRate || b.gameCount - a.gameCount;
-      case 'priority':
-      default:
-        return b.priorityScore - a.priorityScore || b.gameCount - a.gameCount;
-    }
-  });
+  return reports.toSorted((a, b) => compareOpenings(a, b, filters.sortBy));
 }
 
 export function formatEvalCp(cp: number | null, mate: number | null = null): string {

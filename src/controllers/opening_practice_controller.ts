@@ -10,7 +10,7 @@ import { live } from 'lit-html/directives/live.js';
 import { buildLibrary, findLines, LinePractice, type BookLine } from '../core/openingPractice.ts';
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
-import { playSound } from '../ui/sound.ts';
+import { playBoardMove } from '../ui/sound.ts';
 
 const PAGE_SIZE = 10;
 const sideName = (side: Color) => (side === 'white' ? 'White' : 'Black');
@@ -225,7 +225,7 @@ export default class extends Controller {
     if (result === 'correct') {
       this.hint = false;
       if (this.moveInput.value) this.moveInput.value.value = '';
-      playSound(practice.next ? 'tick' : 'success');
+      playBoardMove(practice.steps[practice.ply - 1].san);
     } else {
       this.feedback =
         result === 'illegal' ? 'Enter a legal move.' : 'This line uses a different move. Try again.';
@@ -249,7 +249,7 @@ export default class extends Controller {
     this.replyTimer = window.setTimeout(() => {
       if (practice !== this.practice || !this.dialogTarget.open) return;
       practice.playReply();
-      if (!practice.next) playSound('success');
+      playBoardMove(practice.steps[practice.ply - 1].san);
       this.updatePosition();
     }, 420);
   }
@@ -317,7 +317,8 @@ export default class extends Controller {
           value=${practice.playedTurns}
         ></progress>
         <div class="trainer-play">
-          <div class="trainer-board" ${ref(this.boardMount)}></div>
+          <div class="trainer-board" ${ref(this.boardMount)}
+            @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
           <div class="trainer-instructions">
             <div role="status" aria-live="polite" aria-atomic="true">
               <h3 class="trainer-prompt">${prompt}</h3>
@@ -331,28 +332,31 @@ export default class extends Controller {
                   ${this.guided ? 'Try from memory' : 'Repeat line'}
                 </button>`
               : html`
-                  <form
-                    class="drill-entry"
-                    @submit=${(e: SubmitEvent) => {
-                      e.preventDefault();
-                      this.attempt(this.moveInput.value!.value, true);
-                    }}
-                  >
-                    <label class="visually-hidden" for="opening-practice-move"
-                      >Enter a move in chess notation</label
+                  <details class="compact-disclosure trainer-entry" data-controller="compact-disclosure" open>
+                    <summary>Type a move</summary>
+                    <form
+                      class="drill-entry"
+                      @submit=${(e: SubmitEvent) => {
+                        e.preventDefault();
+                        this.attempt(this.moveInput.value!.value, true);
+                      }}
                     >
-                    <input
-                      id="opening-practice-move"
-                      ${ref(this.moveInput)}
-                      type="text"
-                      placeholder="Type a move"
-                      ?readonly=${!practice.yourTurn}
-                      autocomplete="off"
-                      spellcheck="false"
-                      autocapitalize="none"
-                    />
-                    <button type="submit" class="btn small" ?disabled=${!practice.yourTurn}>Play</button>
-                  </form>
+                      <label class="visually-hidden" for="opening-practice-move"
+                        >Enter a move in chess notation</label
+                      >
+                      <input
+                        id="opening-practice-move"
+                        ${ref(this.moveInput)}
+                        type="text"
+                        placeholder="Type a move"
+                        ?readonly=${!practice.yourTurn}
+                        autocomplete="off"
+                        spellcheck="false"
+                        autocapitalize="none"
+                      />
+                      <button type="submit" class="btn small" ?disabled=${!practice.yourTurn}>Play</button>
+                    </form>
+                  </details>
                   <div class="trainer-help">
                     <label
                       ><input
@@ -383,7 +387,9 @@ export default class extends Controller {
                       : nothing}
                   </div>
                 `}
-            ${moves ? html`<p class="trainer-history" aria-label="Moves played">${moves}</p>` : nothing}
+            ${moves ? html`<details class="compact-disclosure" data-controller="compact-disclosure" open>
+              <summary>Moves played</summary><p class="trainer-history" aria-label="Moves played">${moves}</p>
+            </details>` : nothing}
           </div>
         </div>
         <div class="trainer-footer">

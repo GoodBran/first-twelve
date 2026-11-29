@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildOpeningTree } from '../src/core/openingClassifier.ts';
 import { classifyTimeControl, parseChessComPgn } from '../src/core/pgnParser.ts';
-import type { EcoEpdMap, PositionEval } from '../src/core/types.ts';
+import type { AnalysisFilters, EcoEpdMap, PositionEval } from '../src/core/types.ts';
 import {
   buildVariationReports,
   cpToWinPct,
@@ -74,6 +74,49 @@ describe('Specific opening classification & transpositions', () => {
 });
 
 describe('Engine-backed weakness scoring & mistake clustering', () => {
+  it('ranks and filters whole opening families while keeping their exact lines selectable', () => {
+    const records = [
+      ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
+      ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
+      ['0-1', '1. e4 e5 2. f4 Bc5 3. Nf3 d6'],
+      ['0-1', '1. e4 e6 2. d4 d5 3. e5 c5'],
+    ];
+    const pgn = records.map(([result, moves], i) =>
+      `[White "Hero"][Black "Opponent${i}"][TimeControl "600"][Result "${result}"]\n${moves} ${result}`,
+    ).join('\n\n');
+    const { games } = parseChessComPgn(pgn, ecoMap);
+    const filters: AnalysisFilters = {
+      color: 'white', timeClasses: ['rapid'], minGames: 1, searchQuery: '', sortBy: 'games',
+    };
+    const evals = new Map<string, PositionEval>();
+    const families = (patch: Partial<AnalysisFilters> = {}) => {
+      const active = { ...filters, ...patch };
+      return buildOpeningTree(buildVariationReports(games, 'Hero', evals, active), active.sortBy);
+    };
+
+    const [gambit, french] = families();
+    expect(gambit.family).toBe("King's Gambit");
+    expect(gambit.gameCount).toBe(3);
+    expect(gambit.scoreRate).toBeCloseTo(2 / 3);
+    expect(gambit.variations.map(v => v.opening.family)).toEqual(["King's Gambit Accepted", "King's Gambit Declined"]);
+    expect(families({ minGames: 3 })).toEqual([gambit]);
+    expect(families({ sortBy: 'priority' })[0].family).toBe(french.family);
+    expect(families({ sortBy: 'winRate' })[0].family).toBe(french.family);
+    expect(families({ searchQuery: 'Fischer' })[0].gameCount).toBe(2);
+    expect(families({ color: 'black' })).toEqual([]);
+
+    // A partially analyzed family already has a measured drop before its exit is evaluated.
+    const [move, reply] = games[3].moves.slice(2, 4);
+    for (const epd of [move.epdBefore, move.epdAfter, reply.epdAfter]) {
+      evals.set(epd, { epd, depth: 12, scoreCp: epd === move.epdBefore ? 0 : -250,
+        mate: null, bestMoveUci: null, pvUci: [] });
+    }
+    const [largestDrop] = families({ sortBy: 'evalDrop' });
+    expect(largestDrop.family).toBe(french.family);
+    expect(largestDrop.avgPeakDrop).toBeGreaterThan(15);
+    expect(largestDrop.avgExitEvalCp).toBeNull();
+  });
+
   it('flags an opening blunder even if the player won later, and clusters repeated mistakes', () => {
     const game1 = `[White "Hero"][Black "Opp1"][Result "1-0"][TimeControl "600"][Link "https://www.chess.com/game/live/1"]
 1. e4 e5 2. f4 exf4 3. Nf3 Be7 4. d4 Bh4+ 5. Ke2 d5 6. e5 Bg4 1-0`;
