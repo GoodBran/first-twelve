@@ -9,8 +9,8 @@ import type { Config } from '@lichess-org/chessground/config';
 import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
 import type { Board } from 'chessops/board';
-import { makeFen } from 'chessops/fen';
-import { html, nothing, render } from 'lit-html';
+import { makeFen, parseFen } from 'chessops/fen';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
 import { createRef, ref } from 'lit-html/directives/ref.js';
@@ -27,17 +27,38 @@ import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
-import { lineGames, loadMasterGames, type LineGame, type MasterGameData } from '../core/masterGames.ts';
+import { lineGames, loadMasterGameMoves, loadMasterGames, type LineGame, type MasterGameData } from '../core/masterGames.ts';
+import { gamePositions, immortalGames, immortalOpenings, type ImmortalGame } from '../core/immortalGames.ts';
 
-type Shelf = 'courses' | 'library' | 'repertoire';
-const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', repertoire: 'My repertoire' };
+type Shelf = 'courses' | 'library' | 'immortal' | 'repertoire';
+const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', immortal: 'Immortal games', repertoire: 'My repertoire' };
 const modes: Record<StudyMode, string> = { guided: 'Guided', recall: 'Test' };
 const sideName = (color: Color) => color === 'white' ? 'White' : 'Black';
 const moveLabel = (ply: number, san: string) => Math.floor(ply / 2) + 1 + (ply % 2 ? '… ' : '. ') + san;
 const PAGE = 16;
 const courseSlug = (course: AttackingCourse) => course.name.normalize('NFD').replace(/\p{M}|['’]/gu, '').toLowerCase().replaceAll(' ', '-');
 const courseUrl = (course: AttackingCourse, side: Color) => '/openings/' + side + '/courses/' + courseSlug(course);
+const immortalUrl = (game: ImmortalGame, side: Color) => '/openings/' + side + '/immortal/' + game.slug;
+const winner = (game: ImmortalGame): Color => game.result === '0-1' ? 'black' : 'white';
 const lineTrigger = (line: CourseStudyLine) => line.opponentMove ? 'After ' + moveLabel(line.startPly, line.opponentMove) : 'Main line';
+
+/** A whole game replayed move by move: an immortal game or a master game from a study line. */
+interface GameView {
+  title: string;
+  details: string;
+  result: string;
+  orientation: Color;
+  positions: ReturnType<typeof gamePositions>;
+  ply: number;
+  summary?: string;
+  /** Positions worth jumping to, with a note shown when the board reaches them. */
+  moments: { ply: number; note: string }[];
+  momentsHeading: string;
+  crumbs: TemplateResult;
+  opening: () => TemplateResult;
+  source: { label: string; url: string };
+}
+
 const lineStatus = (entry?: OpeningProgress) => entry?.cleanRuns ? 'Recalled' : entry?.guided ? 'Guided run complete' :
   entry?.studied ? 'Studied' : entry ? 'In progress' : 'New';
 
@@ -52,6 +73,8 @@ export default class extends Controller {
   private firstMove = '';
   private referenceChapters = new Map<string, OpeningChapter>();
   private masterGames: MasterGameData = { games: {}, lines: {} };
+  private courses: AttackingCourse[] = [];
+  private game?: GameView;
   private lessons = new Map<string, { course: AttackingCourse; line: CourseStudyLine }>();
   private lesson?: CourseStudyLine;
   private notePly?: number;
@@ -112,6 +135,7 @@ export default class extends Controller {
     this.practice = undefined;
     this.course = undefined;
     this.lesson = undefined;
+    this.game = undefined;
   }
 
   private pauseReply = () => { window.clearTimeout(this.replyTimer); };
@@ -149,6 +173,7 @@ export default class extends Controller {
         this.loading ??= Promise.all([store.ensureEcoMap(), import('../core/attackingCourses.ts'), import('../core/openingCourses.ts'), loadMasterGames()])
           .then(([map, { attackingCourses, attackingLines }, { referenceCourses, modelGameLines }, masterGames]) => {
             this.masterGames = masterGames;
+            this.courses = attackingCourses;
             this.library = buildLibrary(map, modelGameLines, attackingLines);
             this.byId = new Map(this.library.map(line => [line.id, line]));
             this.courseIndex = indexCourses(attackingCourses);
@@ -180,7 +205,9 @@ export default class extends Controller {
         replaceRoute(lineUrl(this.course.chapter.pgn, this.side));
         return this.route();
       }
+      const immortal = section === 'immortal' && action ? immortalGames.find(game => game.slug === action) : undefined;
       if (this.course) this.renderCourse(this.course);
+      else if (immortal) this.openImmortal(immortal);
       else this.renderShelf();
     } else {
       let line: BookLine | undefined;
@@ -198,6 +225,7 @@ export default class extends Controller {
           this.course = lesson?.course;
           this.lesson = lesson?.line;
         }
+        if (action === 'game') return this.openMasterGame(line, branchPly ?? '', version);
         this.practice = new LinePractice(line, this.side, this.lesson?.startPly);
         const checkpoint = this.notebook.get(this.side, line.id)?.checkpoint;
         const reviewingResult = checkpoint?.mode === 'recall' && checkpoint.ply === line.plies && checkpoint.notePly !== undefined;
@@ -260,10 +288,13 @@ export default class extends Controller {
 
   private diagram(course: AttackingCourse) {
     const board = this.diagrams.get(course.name);
-    if (!board) return nothing;
+    return board ? this.boardDiagram(board, this.side) : nothing;
+  }
+
+  private boardDiagram(board: Board, orientation: Color) {
     return html`<div class="cg-wrap school-diagram" aria-hidden="true"><cg-board>${[...board].map(([sq, p]) => {
-      const x = this.side === 'white' ? sq % 8 : 7 - sq % 8;
-      const y = this.side === 'white' ? 7 - (sq >> 3) : sq >> 3;
+      const x = orientation === 'white' ? sq % 8 : 7 - sq % 8;
+      const y = orientation === 'white' ? 7 - (sq >> 3) : sq >> 3;
       return html`<piece class=${p.color + ' ' + p.role} style=${'transform:translate(' + x * 100 + '%,' + y * 100 + '%)'}></piece>`;
     })}</cg-board></div>`;
   }
@@ -271,20 +302,10 @@ export default class extends Controller {
   private renderCourse(course: AttackingCourse) {
     const chapter = course.chapter;
     const link = lineUrl(chapter.pgn, this.side);
-    const lines = courseStudyLines(course, this.side);
+    const { lines, core, earlier, later, further } = this.courseOutline(course);
     const next = this.nextCourseLine(course);
     const progress = next && this.notebook.get(this.side, lineId(next.pgn));
     const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
-    const core = lines.filter(line => line.opponentMove && !line.continuationOf);
-    const earlier = core.filter(line => line.startPly < chapter.startPly);
-    const later = core.filter(line => line.startPly >= chapter.startPly);
-    const further = new Map<string, CourseStudyLine[]>();
-    for (const line of lines) {
-      if (!line.continuationOf) continue;
-      const group = further.get(line.continuationOf) ?? [];
-      group.push(line);
-      further.set(line.continuationOf, group);
-    }
     document.title = course.name + ' · Opening courses';
     render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Opening courses</a></div>
       <header class="course-overview">
@@ -306,11 +327,55 @@ export default class extends Controller {
           <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
           ${this.lineRows(replies)}</details>`)}` : nothing}
       ${this.masterGameList(this.gamesFor(chapter), chapter.pgn, 'Master games in the main line')}
+      ${this.immortalList(game => this.immortalLinks.get(game.slug)?.course === course, 'Immortal games from this opening')}
       <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
       <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
         <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
       </a></li>`)}</ol></details>
       <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></div></div>`, this.viewTarget);
+  }
+
+  /** The course's study lines for this side, grouped and ordered as the course page lists them. */
+  private courseOutline(course: AttackingCourse) {
+    const lines = courseStudyLines(course, this.side);
+    const core = lines.filter(line => line.opponentMove && !line.continuationOf);
+    const earlier = core.filter(line => line.startPly < course.chapter.startPly);
+    const later = core.filter(line => line.startPly >= course.chapter.startPly);
+    const further = new Map<string, CourseStudyLine[]>();
+    for (const line of lines) {
+      if (!line.continuationOf) continue;
+      const group = further.get(line.continuationOf) ?? [];
+      group.push(line);
+      further.set(line.continuationOf, group);
+    }
+    return { lines, core, earlier, later, further, order: [course.chapter, ...earlier, ...later, ...[...further.values()].flat()] };
+  }
+
+  /** The lines before and after this one, in course order or in the library's order. */
+  private linePager(p: LinePractice) {
+    let lines: { pgn: string; name: string }[];
+    let index: number;
+    let label: string;
+    if (this.course && this.lesson) {
+      const order = this.courseOutline(this.course).order;
+      index = order.indexOf(this.lesson);
+      lines = order.map(line => ({ pgn: line.pgn, name: line.title }));
+      label = this.course.name + ' lines';
+    } else {
+      lines = findLines(this.catalogLines, '', this.side, true);
+      index = lines.findIndex(line => line === p.line);
+      label = 'Opening library';
+    }
+    if (index < 0 || lines.length < 2) return nothing;
+    const link = (line: { pgn: string; name: string } | undefined, direction: 'prev' | 'next') => line
+      ? html`<a class=${'line-pager-' + direction} href=${lineUrl(line.pgn, this.side)} title=${line.name}>
+          ${direction === 'prev' ? html`<svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>` : nothing}
+          <span><small>${direction === 'prev' ? 'Previous line' : 'Next line'}</small><b>${line.name}</b></span>
+          ${direction === 'next' ? html`<svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>` : nothing}</a>`
+      : html`<span class=${'line-pager-' + direction}></span>`;
+    return html`<nav class="line-pager" aria-label=${label}>${link(lines[index - 1], 'prev')}
+      <span class="line-pager-count">${this.course ? 'Line ' : ''}${(index + 1).toLocaleString()} of ${lines.length.toLocaleString()}</span>
+      ${link(lines[index + 1], 'next')}</nav>`;
   }
 
   private lineRows(lines: CourseStudyLine[]) {
@@ -351,8 +416,9 @@ export default class extends Controller {
     render(html`<div class="school-heading">
       <div><h1 tabindex="-1">Opening study</h1><p>${this.shelf === 'courses'
         ? 'Learn the main line first. Then practice what to play when your opponent changes course.'
+        : this.shelf === 'immortal' ? 'Replay the most celebrated games in chess history and trace each one back to its opening.'
         : 'Learn the ideas behind a line, then play it from memory.'}</p></div>
-      ${this.colors()}
+      ${this.shelf === 'immortal' ? nothing : this.colors()}
     </div>
     <nav class="school-nav" aria-label="Opening study sections">${(Object.keys(shelves) as Shelf[]).map(key =>
       html`<a href=${this.shelfUrl(key)} aria-current=${this.shelf === key ? 'page' : 'false'}>${shelves[key]}${key === 'repertoire' ? html` <span>${saved.length}</span>` : nothing}</a>`)}
@@ -362,7 +428,7 @@ export default class extends Controller {
       <div class="school-section-heading"><h2>Opening courses</h2>
         ${due.length ? html`<a class="btn primary small" href=${lineUrl(due[0].pgn, this.side) + '/test'}>Review due lines (${due.length})</a>` :
           recent ? html`<a class="text-button" href=${lineUrl(recent.pgn, this.side)}>Continue ${recent.name}</a>` : nothing}</div>
-      ${this.renderCourses()}` : this.renderCatalog(saved, due)}
+      ${this.renderCourses()}` : this.shelf === 'immortal' ? this.renderImmortalShelf() : this.renderCatalog(saved, due)}
     `, this.viewTarget);
   }
 
@@ -393,10 +459,7 @@ export default class extends Controller {
 
   private renderCatalog(saved: BookLine[], due: BookLine[]) {
     const repertoire = this.shelf === 'repertoire';
-    const catalog = repertoire ? saved : this.library.filter(line => {
-      const learner = this.lessons.get(line.id)?.line.learner;
-      return line.source !== 'course' || !learner || learner === this.side;
-    });
+    const catalog = repertoire ? saved : this.catalogLines;
     const matches = findLines(catalog, this.query, this.side, true);
     this.page = Math.max(0, Math.min(this.page, Math.ceil(matches.length / PAGE) - 1));
     const start = this.page * PAGE;
@@ -421,6 +484,14 @@ export default class extends Controller {
           <button class="btn small" ?disabled=${!this.page} @click=${() => this.pageBy(-1)}>Previous</button>
           <span>Page ${this.page + 1} of ${Math.ceil(matches.length / PAGE)}</span>
           <button class="btn small" ?disabled=${start + PAGE >= matches.length} @click=${() => this.pageBy(1)}>Next</button></div>` : nothing}`}`;
+  }
+
+  /** Library lines this side can study: course lines written for the other side open from their course instead. */
+  private get catalogLines() {
+    return this.library.filter(line => {
+      const learner = this.lessons.get(line.id)?.line.learner;
+      return line.source !== 'course' || !learner || learner === this.side;
+    });
   }
 
   private pageBy(delta: number) {
@@ -473,6 +544,13 @@ export default class extends Controller {
   }
 
   private keydown = (event: KeyboardEvent) => {
+    if (this.game) {
+      const delta = stepKey(event, this.viewTarget);
+      if (!delta) return;
+      event.preventDefault();
+      this.seekGame(this.game.ply + delta);
+      return;
+    }
     if (!this.practice || this.notePly === undefined || this.replyPly !== undefined) return;
     const delta = stepKey(event, this.viewTarget);
     if (!delta) return;
@@ -666,6 +744,7 @@ export default class extends Controller {
         <a class="lesson-repertoire" href=${this.shelfUrl('repertoire')}>My repertoire</a></div>
       <div class="school-heading lesson-heading"><div>
         <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
+        ${this.mixedIds.length ? nothing : this.linePager(p)}
       </div><div class="lesson-tools">${this.colors(p.line)}
         <button class="btn small" aria-pressed=${rec.saved} @click=${() => {
           this.notebook.update(this.side, p.line.id, entry => { entry.saved = !entry.saved; }); this.renderLesson(p);
@@ -688,6 +767,7 @@ export default class extends Controller {
             }}>${modes[mode]}</button>`)}</div>
           ${this.replyPly !== undefined ? this.renderOpponentReplies(p, this.course!, this.replyPly)
             : notes ? this.renderNotes(p, ply, chapter) : this.renderDrill(p, chapter)}
+          ${blind ? nothing : this.lineGames(p)}
           ${!this.notebook.persistent ? html`<p class="minor">Progress lasts for this visit. Browser storage is unavailable.</p>` : nothing}
         </div>
       </div>
@@ -724,9 +804,15 @@ export default class extends Controller {
         <ul>${branches.map(({ san, line }) => html`<li><a href=${lineUrl(line.pgn, this.side) + '/at/' + (ply + 1)}>
           <b>${moveLabel(ply, san)}</b> ${line.name}</a></li>`)}</ul></details>` : nothing}
       <div class="lesson-actions">${this.explorationActions(p)}</div>
-      ${this.masterGameList(this.gamesFor(this.lesson ?? p.line), p.line.pgn, this.lesson?.continuationOf ? 'Master games in ' + this.lesson.continuationOf : 'Master games in this line')}
       ${chapter?.modelGame ? html`<a class="lesson-source" href=${chapter.modelGame.url} target="_blank" rel="noreferrer">${chapter.modelGame.name} · FIDE game report</a>` : nothing}
     </div>`;
+  }
+
+  /** Famous and master games that follow the line, shown under the lesson in every mode but a recall test. */
+  private lineGames(p: LinePractice) {
+    return html`<div class="lesson-games">
+      ${this.lesson ? this.immortalList(game => this.immortalLinks.get(game.slug)?.line === this.lesson, 'Immortal games from this line') : nothing}
+      ${this.masterGameList(this.gamesFor(this.lesson ?? p.line), p.line.pgn, this.lesson?.continuationOf ? 'Master games in ' + this.lesson.continuationOf : 'Master games in this line')}</div>`;
   }
 
   /** Games recorded for a study line; follow-up lines share the games of the reply they extend. */
@@ -742,14 +828,190 @@ export default class extends Controller {
     const reached = (follows: number) => follows >= moves.length ? 'Reached the end of this line'
       : follows ? 'Followed this line to ' + moveLabel(follows - 1, moves[follows - 1]) : 'Reached this position by transposition';
     return html`<section class="master-games" aria-label=${heading}><h3>${heading}</h3>
-      <ol>${games.map(game => html`<li><a href=${game.url} target="_blank" rel="noreferrer">
+      <ol>${games.map(game => html`<li><a href=${lineUrl(pgn, this.side) + '/game/' + game.id}>
         <span class="master-game-players"><span><b>${game.white}</b> <small>${game.whiteElo}</small></span>
           <span class="master-game-result">${game.result}</span>
           <span><b>${game.black}</b> <small>${game.blackElo}</small></span></span>
         <span class="master-game-info">${[game.event, game.year, game.moves + ' moves'].filter(Boolean).join(' · ')}</span>
-        <span class="master-game-info">${reached(game.follows)} · Replay on Lichess<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></span>
+        <span class="master-game-info">${reached(game.follows)} · Replay the game</span>
       </a></li>`)}</ol>
       <p class="minor">Highest-rated games from the Lichess masters database.</p></section>`;
+  }
+
+  private get immortalLinks() {
+    return immortalOpenings(this.courses);
+  }
+
+  /** How far the game shares a course line, e.g. "Follows Bishop’s Gambit to 4… b5". */
+  private sharedLine(game: ImmortalGame) {
+    const { line, follows } = this.immortalLinks.get(game.slug)!;
+    const san = lineId(line.pgn).split('~')[follows - 1];
+    return 'Follows ' + line.title + ' to ' + moveLabel(follows - 1, san);
+  }
+
+  private ecoName(game: ImmortalGame) {
+    const positions = gamePositions(game.pgn);
+    for (let ply = positions.length - 1; ply > 0; ply--) {
+      const entry = store.ecoMap?.[positions[ply].epd];
+      if (entry) return entry[0] + ' · ' + entry[1];
+    }
+    return '';
+  }
+
+  private immortalList(include: (game: ImmortalGame) => boolean, heading: string) {
+    const games = immortalGames.filter(include);
+    if (!games.length) return nothing;
+    return html`<section class="master-games immortal-links" aria-label=${heading}><h3>${heading}</h3>
+      <ol>${games.map(game => html`<li><a href=${immortalUrl(game, this.side)}>
+        <span class="master-game-players"><b>${game.title}</b><span class="master-game-result">${game.result}</span></span>
+        <span class="master-game-info">${game.white} – ${game.black} · ${game.event}, ${game.year}</span>
+        <span class="master-game-info">${this.sharedLine(game)} · Replay the game</span>
+      </a></li>`)}</ol></section>`;
+  }
+
+  private renderImmortalShelf() {
+    return html`<div class="school-section-heading"><h2>Immortal games</h2><span class="catalog-status">${immortalGames.length} games</span></div>
+      <div class="course-grid immortal-grid">${immortalGames.map(game => {
+        const positions = gamePositions(game.pgn);
+        const board = parseFen(positions[game.moments[0]?.ply ?? positions.length - 1].fen).unwrap().board;
+        const link = this.immortalLinks.get(game.slug);
+        const opening = this.ecoName(game);
+        return html`<article class="course-card">
+          <a class="course-entry" href=${immortalUrl(game, this.side)}>${this.boardDiagram(board, winner(game))}
+            <div><h3>${game.title}</h3><p>${game.white} – ${game.black}</p><p class="immortal-event">${game.event}, ${game.year} · ${game.result}</p></div></a>
+          <div class="course-footer">${link ? html`<a href=${courseUrl(link.course, this.side)}>${link.course.name} course</a>` : html`<small>${opening}</small>`}
+            <small>${Math.ceil((positions.length - 1) / 2)} moves</small></div></article>`;
+      })}</div>`;
+  }
+
+  private openImmortal(game: ImmortalGame) {
+    const link = this.immortalLinks.get(game.slug);
+    const opening = this.ecoName(game);
+    this.openGame({
+      title: game.title,
+      details: game.white + ' – ' + game.black + ' · ' + game.event + ', ' + game.year + ' · ' + game.result,
+      result: game.result,
+      orientation: winner(game),
+      positions: gamePositions(game.pgn),
+      ply: 0,
+      summary: game.summary,
+      // Notes open with their move, e.g. "18. Bd6 …", which the viewer already shows as the heading.
+      moments: game.moments.map(({ ply, note }) => ({ ply, note: note.replace(/^\S+\s+\S+\s*/, '') })),
+      momentsHeading: 'Famous moments',
+      crumbs: html`<a href=${this.shelfUrl('immortal')}>Opening study</a><span>/</span><a href=${this.shelfUrl('immortal')}>Immortal games</a>`,
+      opening: () => html`${opening ? html`<p>${opening}</p>` : nothing}
+        ${link ? html`<p>${this.sharedLine(game)} in the ${link.course.name} course.</p>
+          <div class="lesson-actions"><a class="btn small" href=${link.line.learner && link.line.learner !== this.side ? courseUrl(link.course, this.side) : lineUrl(link.line.pgn, this.side)}>Study ${link.line.title}</a>
+            <a class="text-button" href=${courseUrl(link.course, this.side)}>${link.course.name} course</a></div>` : nothing}`,
+      source: game.source,
+    }, game.title + ' · Immortal games');
+  }
+
+  /** A master game listed under a study line, opened where it leaves the line. */
+  private async openMasterGame(line: BookLine, id: string, version: number) {
+    const name = this.lesson?.title ?? line.name;
+    const lineLink = lineUrl(line.pgn, this.side);
+    const crumbs = html`<a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>Opening study</a><span>/</span>
+      ${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a><span>/</span>` : nothing}
+      <a href=${lineLink}>${name}</a>`;
+    const game = this.gamesFor(this.lesson ?? line).find(item => item.id === id);
+    let moves: Record<string, string> | undefined;
+    if (game) {
+      render(html`<p class="school-message" role="status">Loading the game…</p>`, this.viewTarget);
+      moves = await loadMasterGameMoves().catch(() => undefined);
+      if (version !== this.routeVersion) return;
+    }
+    if (!game || !moves?.[id]) {
+      render(html`<div class="lesson-crumb">${crumbs}</div><div class="school-message"><h1 tabindex="-1">Game unavailable</h1>
+        <a class="btn" href=${lineLink}>Back to ${name}</a></div>`, this.viewTarget);
+      this.viewTarget.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      return;
+    }
+    const positions = gamePositions(moves[id]);
+    const sans = lineId(line.pgn).split('~');
+    const follows = Math.min(game.follows, positions.length - 1);
+    const leaves = follows < sans.length && follows < positions.length - 1;
+    const players = game.white + ' – ' + game.black;
+    this.openGame({
+      title: players,
+      details: game.white + ' ' + game.whiteElo + ' – ' + game.black + ' ' + game.blackElo + ' · ' +
+        [game.event, game.year].filter(Boolean).join(', ') + ' · ' + game.result,
+      result: game.result,
+      orientation: this.side,
+      positions,
+      ply: follows,
+      moments: [
+        ...follows ? [{ ply: follows, note: leaves
+          ? 'The game follows ' + name + ' to here. Its next move, ' + moveLabel(follows, positions[follows + 1].san) + ', leaves the line.'
+          : follows >= sans.length ? 'The end of ' + name + '. From here the game goes its own way.' : 'The game reaches this position of ' + name + '.' }] : [],
+        { ply: positions.length - 1, note: 'Final position · ' + game.result },
+      ],
+      momentsHeading: 'Key moments',
+      crumbs,
+      opening: () => html`<p>${follows ? 'Follows ' + name + ' to ' + moveLabel(follows - 1, positions[follows].san) : 'Reaches ' + name + ' by transposition'}.</p>
+        <div class="lesson-actions"><a class="btn small" href=${lineLink}>Back to ${name}</a>
+          ${this.course ? html`<a class="text-button" href=${courseUrl(this.course, this.side)}>${this.course.name} course</a>` : nothing}</div>`,
+      source: { label: 'Lichess masters database', url: game.url },
+    }, players + ' · ' + name);
+  }
+
+  private openGame(view: GameView, title: string) {
+    this.game = view;
+    document.title = title;
+    this.updateGame();
+    this.viewTarget.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }
+
+  private seekGame(ply: number, showBoard = false) {
+    const view = this.game;
+    if (!view) return;
+    const next = Math.max(0, Math.min(view.positions.length - 1, ply));
+    if (next === view.ply) return;
+    view.ply = next;
+    this.updateGame();
+    if (showBoard && matchMedia('(max-width: 790px)').matches) this.boardMount.value?.scrollIntoView({ block: 'nearest' });
+    if (next) playBoardMove(view.positions[next].san);
+  }
+
+  private updateGame() {
+    const view = this.game!;
+    const { positions, ply } = view;
+    const position = positions[ply];
+    const last = positions.length - 1;
+    const moment = view.moments.find(item => item.ply === ply);
+    const step = (target: number, label: string, icon: string) => html`<button class="btn small" ?disabled=${target === ply || target < 0 || target > last}
+      aria-label=${label} title=${label} @click=${() => this.seekGame(target)}><svg class="icon" aria-hidden="true"><use href=${'#i-' + icon}/></svg></button>`;
+    render(html`
+      <div class="lesson-crumb">${view.crumbs}</div>
+      <div class="school-heading lesson-heading"><div>
+        <h1 tabindex="-1">${view.title}</h1><p>${view.details}</p>
+      </div></div>
+      <div class="lesson-grid">
+        <div class="lesson-board-column"><div class="lesson-board"><div class="board-mount" ${ref(this.boardMount)} role="img"
+          aria-label=${ply ? 'Position after ' + moveLabel(ply - 1, position.san) : 'Starting position'}></div></div>
+          <div class="lesson-board-controls">${step(0, 'First move', 'first')}${step(ply - 1, 'Previous move', 'prev')}
+            <span class="lesson-position">${ply ? moveLabel(ply - 1, position.san) : 'Starting position'}</span>
+            ${step(ply + 1, 'Next move', 'next')}${step(last, 'Final position', 'last')}</div></div>
+        <div class="lesson-panel"><div class="lesson-content line-notes game-viewer">
+          ${view.summary ? html`<p class="game-summary">${view.summary}</p>` : nothing}
+          <div class="study-reading" aria-live="polite"><h3>${ply ? moveLabel(ply - 1, position.san) : 'Starting position'}</h3>
+            <p>${moment?.note ?? (ply === last ? 'Final position · ' + view.result : ply ? '' : 'Step through the game with the arrows or the move list.')}</p></div>
+          <div class="key-positions"><h3>${view.momentsHeading}</h3><div class="school-score">
+            ${view.moments.map(item => html`<button aria-pressed=${ply === item.ply} @click=${() => this.seekGame(item.ply, true)}>${moveLabel(item.ply - 1, positions[item.ply].san)}</button>`)}
+          </div></div>
+          <div class="school-score" role="group" aria-label="Game moves">
+            ${positions.slice(1).map((item, i) => html`<button aria-pressed=${ply === i + 1} @click=${() => this.seekGame(i + 1, true)}>${moveLabel(i, item.san)}</button>`)}
+          </div>
+          <div class="game-opening"><h3>Opening</h3>${view.opening()}</div>
+          <div class="lesson-actions"><button class="btn small" @click=${() => openPlayOn({ fen: position.fen, playerSide: ply % 2 ? 'black' : 'white',
+            lastMove: position.squares, title: view.title, returnLabel: 'Back to ' + view.title })}>Play from here</button>
+            <a class="lesson-source" href=${view.source.url} target="_blank" rel="noreferrer">Source: ${view.source.label}</a></div>
+        </div></div>
+      </div>`, this.viewTarget);
+    const config: Config = { fen: position.fen, orientation: view.orientation, turnColor: ply % 2 ? 'black' : 'white',
+      check: /[+#]$/.test(position.san), lastMove: position.squares };
+    if (this.board) this.board.set(config);
+    else this.board = playableBoard(this.boardMount.value!, { ...config, viewOnly: true, coordinates: true, drawable: { enabled: false } });
   }
 
   private explorationActions(p: LinePractice) {

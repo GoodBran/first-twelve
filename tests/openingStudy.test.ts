@@ -298,4 +298,47 @@ describe('master games for course variations', async () => {
       }
     }
   });
+
+  it('stores legal moves for every game, reaching the line as far as recorded', async () => {
+    const { gamePositions } = await import('../src/core/immortalGames.ts');
+    const moves = (await import('../src/core/courses/masterGameMoves.json')).default as Record<string, string>;
+    expect(Object.keys(moves).sort()).toEqual(Object.keys(data.games).sort());
+    const reached = new Map(Object.entries(moves).map(([id, sans]) => [id, new Set(gamePositions(sans).map(p => p.epd))]));
+    for (const [id, entries] of Object.entries(data.lines)) {
+      const line = gamePositions(id.replaceAll('~', ' '));
+      for (const [gameId, follows] of entries) {
+        if (follows) expect(reached.get(gameId)!.has(line[follows].epd), gameId + ' in ' + id).toBe(true);
+      }
+    }
+  });
+});
+
+describe('immortal games', async () => {
+  const { gamePositions, immortalGames, immortalOpenings } = await import('../src/core/immortalGames.ts');
+
+  it('replays every game legally and labels each famous moment with the move played there', () => {
+    expect(new Set(immortalGames.map(game => game.slug)).size).toBe(immortalGames.length);
+    for (const game of immortalGames) {
+      const positions = gamePositions(game.pgn);
+      if (positions.at(-1)!.san.endsWith('#')) expect(game.result, game.slug).not.toBe('½-½');
+      for (const { ply, note } of game.moments) {
+        const san = positions[ply]?.san;
+        expect(san, game.slug + ' ply ' + ply).toBeTruthy();
+        const label = Math.floor((ply - 1) / 2) + 1 + (ply % 2 ? '. ' : '… ') + san.replace(/[+#]$/, '');
+        expect(note.startsWith(label), game.slug + ': ' + note).toBe(true);
+      }
+    }
+  });
+
+  it('links games to the opening course they follow, by position', () => {
+    const links = immortalOpenings(attackingCourses);
+    const course = (slug: string) => links.get(slug)?.course.name;
+    expect(course('immortal-game')).toBe('King’s Gambit');
+    expect(course('evergreen-game')).toBe('Italian Game');
+    expect(course('opera-game')).toBe('Philidor Defense');
+    expect(course('kasparovs-immortal')).toBe('Pirc Defense');
+    expect(course('aronian-anand-2013')).toBe('Semi-Slav Defense');
+    expect(course('lasker-bauer')).toBeUndefined();
+    for (const link of links.values()) expect(link.follows).toBeGreaterThanOrEqual(4);
+  });
 });

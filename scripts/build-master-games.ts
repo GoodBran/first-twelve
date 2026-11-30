@@ -4,6 +4,7 @@
  * For the main line and each named opponent reply of every course, it finds the deepest
  * position of that line still reached by at least three games between 2600+ players (or, failing
  * that, by any three master games), then keeps the highest-rated over-the-board games from there.
+ * Game details go to masterGames.json and the moves, loaded only when a game is replayed, to masterGameMoves.json.
  *
  *   pnpm build:games            # uses cached responses in .cache/master-games
  */
@@ -22,6 +23,7 @@ import type { MasterGame, MasterGameData } from '../src/core/masterGames.ts';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = join(root, '.cache', 'master-games');
 const output = join(root, 'src', 'core', 'courses', 'masterGames.json');
+const movesOutput = join(root, 'src', 'core', 'courses', 'masterGameMoves.json');
 const PER_LINE = 3;
 const CANDIDATES = 8;
 const ELITE = 2600;
@@ -117,6 +119,7 @@ async function game(id: string, summary: ExplorerGame) {
 async function main() {
   mkdirSync(cacheDir, { recursive: true });
   const data: MasterGameData = { games: {}, lines: {} };
+  const moves: Record<string, string> = {};
   const lines = attackingCourses.flatMap(course => courseStudyLines(course)
     .filter(line => !line.continuationOf).map(line => ({ course, line })));
   let done = 0;
@@ -172,11 +175,13 @@ async function main() {
       epds.forEach((epd, i) => { if (reached.has(epd)) follows = i + 1; });
       const { sans: _, online: __, summary: ___, ...record } = candidate;
       data.games[candidate.id] = record;
+      moves[candidate.id] = candidate.sans.join(' ');
       return [candidate.id, follows];
     });
     if (done % 25 === 0) console.log(done + ' / ' + lines.length + ' variations');
   }
   writeFileSync(output, JSON.stringify(data) + '\n');
+  writeFileSync(movesOutput, JSON.stringify(moves) + '\n');
   console.log('Wrote ' + Object.keys(data.lines).length + ' variations and ' + Object.keys(data.games).length + ' games to ' + output);
 }
 

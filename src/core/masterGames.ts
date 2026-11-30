@@ -34,3 +34,12 @@ export function lineGames(data: MasterGameData, id: string): LineGame[] {
     ...data.games[gameId], follows, url: 'https://lichess.org/' + gameId,
   }));
 }
+
+let loadingMoves: Promise<Record<string, string>> | undefined;
+
+/** Space-separated SAN moves of every master game, loaded only when a game is replayed. */
+export function loadMasterGameMoves() {
+  loadingMoves ??= import('./courses/masterGameMoves.json').then(module => module.default as Record<string, string>)
+    .catch(error => { loadingMoves = undefined; throw error; });
+  return loadingMoves;
+}
