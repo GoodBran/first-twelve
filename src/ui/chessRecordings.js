@@ -1,26 +1,39 @@
-import move from '../audio/move.wav?inline';
+import move1 from '../audio/move-1.wav?inline';
+import move2 from '../audio/move-2.wav?inline';
+import move3 from '../audio/move-3.wav?inline';
 import capture from '../audio/capture.wav?inline';
 
-const clips = { move, capture };
+// Real pieces on a wooden board (see scripts/generate-sounds.py). A move rotates through three takes
+// so a run of moves sounds like hands on a board, not one sample repeating.
+const clips = { move: [move1, move2, move3], capture: [capture] };
 const decoded = new Map();
+const lastTake = {};
 let active;
 
-// These two short WAVs are bundled with the app, so the first move needs no download.
-function bufferFor(context, name) {
-  if (!decoded.has(name)) {
-    const base64 = clips[name].split(',')[1];
+function takeOf(name) {
+  const takes = clips[name];
+  let take = Math.floor(Math.random() * takes.length);
+  if (takes.length > 1 && take === lastTake[name]) take = (take + 1) % takes.length;
+  lastTake[name] = take;
+  return takes[take];
+}
+
+// These short WAVs are bundled with the app, so the first move needs no download.
+function bufferFor(context, clip) {
+  if (!decoded.has(clip)) {
+    const base64 = clip.split(',')[1];
     const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
-    decoded.set(name, context.decodeAudioData(bytes.buffer).catch(() => {
-      decoded.delete(name);
+    decoded.set(clip, context.decodeAudioData(bytes.buffer).catch(() => {
+      decoded.delete(clip);
       return null;
     }));
   }
-  return decoded.get(name);
+  return decoded.get(clip);
 }
 
 export async function playBoardRecording(stage, name, volume) {
   const { context, master } = stage;
-  const buffer = await bufferFor(context, name);
+  const buffer = await bufferFor(context, takeOf(name));
   const level = volume();
   if (!buffer || level <= 0) return;
 

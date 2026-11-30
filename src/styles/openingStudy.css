@@ -181,3 +181,43 @@
 .reply-choices strong { font-family: var(--mono); }
 .reply-choices small { color: var(--muted); font-weight: 400; }
 .reply-study > .text-button { justify-self: start; }
+
+/* Test result: a score ring that fills in, with a burst of glints for a perfect run. */
+@property --fill { syntax: '<number>'; inherits: true; initial-value: 0; }
+.test-result { display: flex; align-items: center; gap: 18px; }
+.test-score {
+  --ring: var(--accent); --fill: var(--score);
+  position: relative; flex: none; display: grid; place-items: center; width: 84px; aspect-ratio: 1;
+  animation: score-pop .55s cubic-bezier(.34, 1.56, .64, 1) both, score-fill .9s .12s cubic-bezier(.2, .7, .2, 1) both;
+}
+.test-score::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--ring) calc(var(--fill) * 1turn), var(--line) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+}
+.test-score strong { font-family: var(--display); font-size: 2rem; line-height: 1; font-weight: 900; color: var(--ink); }
+.test-score small { font-size: .55em; color: var(--muted); }
+.test-score.perfect { --ring: var(--pop); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--pop) 45%, transparent)); }
+.test-score i {
+  position: absolute; top: 50%; left: 50%; width: 14px; aspect-ratio: 1; margin: -7px;
+  background: #ffc93c; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: glint .9s .35s ease-out both;
+}
+.test-score i:nth-of-type(1) { --to: translate(-54px, -40px); }
+.test-score i:nth-of-type(2) { --to: translate(56px, -34px); animation-delay: .42s; }
+.test-score i:nth-of-type(3) { --to: translate(-46px, 44px); animation-delay: .5s; }
+.test-score i:nth-of-type(4) { --to: translate(50px, 46px); animation-delay: .46s; }
+@keyframes score-pop { from { transform: scale(.4); opacity: 0; } }
+@keyframes score-fill { from { --fill: 0; } }
+@keyframes glint {
+  0% { transform: scale(0) rotate(0); opacity: 0; }
+  30% { transform: var(--to) scale(1.3) rotate(45deg); opacity: 1; }
+  100% { transform: var(--to) scale(0) rotate(120deg); opacity: 0; }
+}
+@media (max-width: 480px) {
+  .test-result { gap: 14px; }
+  .test-score { width: 68px; }
+  .test-score strong { font-size: 1.6rem; }
+}
+
+.celebration { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483000; }

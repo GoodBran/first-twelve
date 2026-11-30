@@ -1,78 +1,74 @@
-"""Make the two board cues from a single ElevenLabs wooden tap. Editing requires ffmpeg."""
+"""Cut the board cues from a real recording of chess pieces on a wooden board. Requires ffmpeg.
+
+Source: "chess pieces.wav" by simone_ds, https://freesound.org/s/366065/ (CC0 1.0). The pieces are put
+down with different force, so the medium put-downs become the move takes and the hardest one, a bright
+crack with a fast decay, becomes the capture. All four come from one board and microphone, so they match.
+"""
 
 from array import array
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-import json
-import os
+import math
 import subprocess
 import sys
 import wave
 
 
 DEST = Path(__file__).resolve().parents[1] / "src/audio"
-RATE = 24000
-API = "https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128"
-PROMPT = "One felt-bottomed boxwood chess pawn placed on a walnut chessboard. A single close, dry wooden tap with a rounded attack and a very short decay. Quiet studio."
+SOURCE = "https://cdn.freesound.org/previews/366/366065_6040409-hq.mp3"
+RATE = 32000
+# (file, approximate onset in seconds, length in seconds, loudness relative to the move takes in dB)
+TAKES = [
+    ("move-1.wav", 2.575, 0.13, 0),
+    ("move-2.wav", 12.206, 0.13, 0),
+    ("move-3.wav", 14.478, 0.13, 0),
+    ("capture.wav", 18.720, 0.12, 2.5),
+]
+MOVE_RMS_DB = -20  # Loudness of the first 10 ms of a move take, as loud as the previous move cue.
 
 
-def request_tap():
-    key = os.environ.pop("ELEVENLABS_API_KEY", None)
-    if not key:
-        sys.exit("Set ELEVENLABS_API_KEY to generate a new move recording.")
-    body = {"text": PROMPT, "duration_seconds": 0.6, "prompt_influence": 0.55,
-            "model_id": "eleven_text_to_sound_v2", "loop": False}
-    request = Request(API, data=json.dumps(body).encode(), headers={"Content-Type": "application/json",
-                      "Accept": "audio/mpeg"})
-    request.add_unredirected_header("xi-api-key", key)
-    with urlopen(request, timeout=120) as response:
-        return response.read()
-
-
-def cut_hit(encoded, path, filters, seconds, peak_db):
-    result = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-af", filters,
+def decode(encoded):
+    result = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-af", "highpass=f=70",
                              "-ac", "1", "-ar", str(RATE), "-f", "f32le", "pipe:1"],
                             input=encoded, capture_output=True, check=True)
-    samples = array("f", result.stdout)
-    peak = max(map(abs, samples), default=0)
-    if peak < 0.001:
-        raise ValueError("Silent recording")
-    onset = next(i for i, value in enumerate(samples) if abs(value) >= peak * 0.07)
-    start = max(0, onset - round(RATE * 0.001))
+    return array("f", result.stdout)
+
+
+def cut(samples, at, seconds, gain_db):
+    # Search 40 ms either side of the marked time for the attack, then start 1 ms before it.
+    lo, hi = round((at - 0.04) * RATE), round((at + 0.04) * RATE)
+    peak = max(abs(v) for v in samples[lo:hi])
+    onset = next(i for i in range(lo, hi) if abs(samples[i]) >= peak * 0.07)
+    start = onset - round(RATE * 0.001)
     hit = samples[start:start + round(RATE * seconds)]
-    scale = 32767 * 10 ** (peak_db / 20) / max(map(abs, hit))
+    head = hit[:round(RATE * 0.01)]
+    rms = math.sqrt(sum(v * v for v in head) / len(head))
+    scale = 10 ** ((MOVE_RMS_DB + gain_db) / 20) / rms
+    if max(map(abs, hit)) * scale > 0.89:
+        sys.exit(f"Take at {at}s would clip; lower MOVE_RMS_DB.")
+    tail = len(hit) * 0.55  # Fade the room tail out over the last 45%.
     pcm = array("h")
     for i, value in enumerate(hit):
-        fade = min(1, i / (RATE * 0.001), (len(hit) - 1 - i) / (RATE * 0.018))
-        pcm.append(round(value * scale * fade))
+        fade = min(1, i / (RATE * 0.001))
+        if i > tail:
+            fade *= math.cos((i - tail) / (len(hit) - tail) * math.pi / 2) ** 2
+        pcm.append(round(value * scale * fade * 32767))
     if sys.byteorder != "little":
         pcm.byteswap()
-    with wave.open(str(path), "wb") as output:
-        output.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        output.writeframes(pcm.tobytes())
+    return pcm
 
 
 def main():
+    request = Request(SOURCE, headers={"User-Agent": "first-twelve-sound-script"})
+    with urlopen(request, timeout=60) as response:
+        samples = decode(response.read())
     DEST.mkdir(exist_ok=True)
-    move = DEST / "move.wav"
-    capture = DEST / "capture.wav"
-    with TemporaryDirectory(dir=DEST) as temp:
-        if not move.exists():
-            raw = request_tap()
-            edited = Path(temp) / move.name
-            cut_hit(raw, edited, "highpass=f=100,lowpass=f=5500", 0.088, -8.5)
-            edited.replace(move)
-        if not capture.exists():
-            # A firmer, brighter contact from the same hit, with one attack.
-            edited = Path(temp) / capture.name
-            cut_hit(move.read_bytes(), edited, "asetrate=29280,aresample=24000,treble=g=5:f=1700", 0.069, -6)
-            edited.replace(capture)
+    for name, at, seconds, gain_db in TAKES:
+        with wave.open(str(DEST / name), "wb") as output:
+            output.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+            output.writeframes(cut(samples, at, seconds, gain_db).tobytes())
+        print(f"Wrote {name}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except HTTPError as error:
-        sys.exit(f"ElevenLabs returned HTTP {error.code}: {error.reason}")
+    main()

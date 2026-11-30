@@ -23,3 +23,7 @@ pnpm dev
 ```
 
 Run `pnpm test` for tests or `pnpm build` for a production build. Pushes to `main` run the [Cloudflare deployment workflow](.github/workflows/deploy.yml).
+
+## Credits
+
+The move and capture sounds are cut from ["chess pieces.wav" by simone_ds](https://freesound.org/s/366065/) (CC0). `python3 scripts/generate-sounds.py` rebuilds them.

@@ -25,6 +25,7 @@ import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type Opening
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
+import { celebrate } from '../ui/celebrate.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
 type Shelf = 'courses' | 'library' | 'repertoire';
@@ -70,6 +71,7 @@ export default class extends Controller {
   private boardMount = createRef<HTMLElement>();
   private promotion = '';
   private replyTimer?: number;
+  private celebrationTimer?: number;
   private routeVersion = 0;
 
   connect() {
@@ -83,6 +85,7 @@ export default class extends Controller {
 
   disconnect() {
     this.routeVersion++;
+    window.clearTimeout(this.celebrationTimer);
     window.removeEventListener(routeChange, this.route);
     window.removeEventListener('storage', this.storageChanged);
     window.removeEventListener('keydown', this.keydown);
@@ -493,6 +496,19 @@ export default class extends Controller {
     }
     this.checkpoint(!p.next);
     this.updateLesson();
+    if (result === 'correct') this.celebrateFinish(p);
+  }
+
+  // A finished test gets confetti and a chime, a moment after the last piece lands.
+  private celebrateFinish(p: LinePractice) {
+    if (p.next || this.mode !== 'recall') return;
+    const perfect = ![...this.assisted].some(i => i < p.steps.length);
+    window.clearTimeout(this.celebrationTimer);
+    this.celebrationTimer = window.setTimeout(() => {
+      const score = this.viewTarget.querySelector('.test-score');
+      if (p !== this.practice || p.next || !score?.isConnected) return;
+      celebrate(perfect ? 'perfect' : 'complete', score);
+    }, 260);
   }
 
   private updateLesson() {
@@ -525,6 +541,7 @@ export default class extends Controller {
         playBoardMove(p.steps[p.ply - 1].san);
         this.checkpoint(!p.next);
         this.updateLesson();
+        this.celebrateFinish(p);
       }, replyPauseMs);
     }
   }
@@ -729,9 +746,14 @@ export default class extends Controller {
       const due = this.dueLines.find(line => line.id !== p.line.id);
       const recalled = !guided && !misses.length && !!this.course;
       const next = recalled ? this.nextCourseLine(this.course!) : undefined;
-      return html`<div class="lesson-content">${mixedLabel}<div role="status"><h2 tabindex="-1" class="drill-result">${guided ? 'Guided run complete' : !misses.length ? 'Recalled unaided' : 'Recall test complete'}</h2></div>
+      const recalledTurns = p.totalTurns - misses.length;
+      const score = guided ? nothing : html`<div class=${'test-score' + (misses.length ? '' : ' perfect')}
+        style=${'--score:' + recalledTurns / Math.max(1, p.totalTurns)} aria-hidden="true">
+        <strong>${recalledTurns}<small>/${p.totalTurns}</small></strong>${misses.length ? nothing : html`<i></i><i></i><i></i><i></i>`}</div>`;
+      return html`<div class="lesson-content">${mixedLabel}<div role="status" class=${guided ? '' : 'test-result'}>${score}<div>
+        <h2 tabindex="-1" class="drill-result">${guided ? 'Guided run complete' : !misses.length ? 'Recalled unaided' : 'Recall test complete'}</h2>
         <p>${guided ? 'Now play your side without the move arrows.' :
-          (p.totalTurns - misses.length) + ' of ' + p.totalTurns + ' moves recalled without a hint or retry.'}</p>
+          recalledTurns + ' of ' + p.totalTurns + ' moves recalled without a hint or retry.'}</p></div></div>
         ${misses.length ? html`<div class="chapter-idea"><h3>Revisit these moves</h3><div class="school-score">
           ${misses.map(i => html`<button @click=${() => this.seek(i + 1)}>${moveLabel(i, p.steps[i].san)}</button>`)}</div></div>` : nothing}
         <p class="minor">${reviewLabel(rec)}${this.notebook.persistent ? ' · Saved on this device' : ''}</p>
