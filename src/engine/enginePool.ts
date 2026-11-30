@@ -31,9 +31,6 @@ export function getRecommendedWorkerCount(): number {
  */
 export class StockfishEnginePool {
   private workers: StockfishWorkerClient[] = [];
-  private inspectorWorker: StockfishWorkerClient | null = null;
-  private inspectorRequestId = 0;
-  private inspectorJob: Promise<PositionEval> | null = null;
 
   private running = false;
   private paused = false;
@@ -222,35 +219,6 @@ export class StockfishEnginePool {
     }
   }
 
-  /**
-   * Dedicated on-demand deep MultiPV=3 analysis when the user clicks a mistake on the board.
-   */
-  async analyzePositionDeep(
-    epd: string,
-    depth = 17,
-    multiPv = 3,
-  ): Promise<PositionEval | null> {
-    const reqId = ++this.inspectorRequestId;
-    if (this.inspectorJob) {
-      this.inspectorWorker?.stopCurrent();
-      await this.inspectorJob.catch(() => null);
-      if (reqId !== this.inspectorRequestId) return null;
-    }
-    this.inspectorWorker ??= new StockfishWorkerClient();
-    const job = this.inspectorWorker.evaluate(epd, depth, multiPv);
-    this.inspectorJob = job;
-    try {
-      const result = await job;
-      if (reqId !== this.inspectorRequestId) return null;
-      void evalCache.put(result);
-      return result;
-    } catch {
-      return null;
-    } finally {
-      if (this.inspectorJob === job) this.inspectorJob = null;
-    }
-  }
-
   private disposeBatchWorkers(): void {
     for (const w of this.workers) {
       w.terminate();
@@ -261,8 +229,6 @@ export class StockfishEnginePool {
   disposeAll(): void {
     this.cancel();
     this.disposeBatchWorkers();
-    this.inspectorWorker?.terminate();
-    this.inspectorWorker = null;
   }
 }
 

@@ -23,21 +23,13 @@ export interface StudyDeviation {
   games: number;
 }
 
-export interface StudyRecommendation {
+export interface StudyRecommendation extends StudySource {
   report: VariationReport;
-  /** The course line that covers these games furthest, when one does. */
-  line?: StudyLine;
-  /** The ECO line the games were classified under, used when no course covers them. */
-  bookPgn?: string;
-  /** Games that reached the matched course line. */
-  coveredGames: number;
-  /** The learner's most common move away from the course line. */
-  deviation?: StudyDeviation;
   status: StudyStatus;
   score: number;
 }
 
-interface TrieNode {
+export interface TrieNode {
   children: Map<string, TrieNode>;
   lines: StudyLine[];
 }
@@ -99,6 +91,51 @@ const statusWeight: Record<StudyStatus, number> = { new: 1, due: 1, started: 0.7
  * the report's own priority (frequency, score and engine losses), discounted by
  * how well the learner already knows the line that covers them.
  */
+/** What to study for one opening: the course line its games follow, or its book line. */
+export interface StudySource {
+  line?: StudyLine;
+  bookPgn?: string;
+  coveredGames: number;
+  deviation?: StudyDeviation;
+}
+
+export function studySource(report: VariationReport, index: TrieNode): StudySource | undefined {
+  const side = report.userColor;
+  const matches = new Map<StudyLine, { games: number; deviations: Map<string, StudyDeviation> }>();
+  for (const game of report.games) {
+    const match = matchGame(index, game);
+    if (!match) continue;
+    const entry = matches.get(match.line) ?? { games: 0, deviations: new Map() };
+    entry.games++;
+    const { line, shared } = match;
+    const played = game.moves[shared];
+    const learnerMoved = (shared % 2 === 0 ? 'white' : 'black') === side;
+    if (played && shared < line.moves.length && learnerMoved) {
+      const key = shared + ' ' + played.san;
+      const deviation = entry.deviations.get(key) ?? { ply: shared, played: played.san, expected: line.moves[shared], games: 0 };
+      deviation.games++;
+      entry.deviations.set(key, deviation);
+    }
+    matches.set(match.line, entry);
+  }
+  const best = [...matches].sort((a, b) => b[1].games - a[1].games || a[0].moves.length - b[0].moves.length)[0];
+  if (best) {
+    const deviation = [...best[1].deviations.values()].sort((a, b) => b.games - a.games || a.ply - b.ply)[0];
+    return { line: best[0], coveredGames: best[1].games, ...(deviation ? { deviation } : {}) };
+  }
+  const classified = report.games[0]?.moves[report.opening.bookEndPly - 1]?.book;
+  if (classified && report.opening.bookEndPly >= (side === 'black' ? 2 : 1)) {
+    return { bookPgn: report.opening.canonicalPgn, coveredGames: 0 };
+  }
+}
+
+export const sourceId = (source: StudySource) => source.line?.id ?? lineId(source.bookPgn!);
+
+/**
+ * Rank the openings the player meets by how much studying them would help:
+ * the report's own priority (frequency, score and engine losses), discounted by
+ * how well the learner already knows the line that covers them.
+ */
 export function recommendStudy(
   reports: VariationReport[],
   index: TrieNode,
@@ -109,40 +146,15 @@ export function recommendStudy(
   const results: StudyRecommendation[] = [];
   for (const report of reports) {
     if (report.health === 'strong' || report.priorityScore <= 0) continue;
-    const side = report.userColor;
-    const matches = new Map<StudyLine, { games: number; deviations: Map<string, StudyDeviation> }>();
-    for (const game of report.games) {
-      const match = matchGame(index, game);
-      if (!match) continue;
-      const entry = matches.get(match.line) ?? { games: 0, deviations: new Map() };
-      entry.games++;
-      const { line, shared } = match;
-      const played = game.moves[shared];
-      const learnerMoved = (shared % 2 === 0 ? 'white' : 'black') === side;
-      if (played && shared < line.moves.length && learnerMoved) {
-        const key = shared + ' ' + played.san;
-        const deviation = entry.deviations.get(key) ?? { ply: shared, played: played.san, expected: line.moves[shared], games: 0 };
-        deviation.games++;
-        entry.deviations.set(key, deviation);
-      }
-      matches.set(match.line, entry);
-    }
-    const best = [...matches].sort((a, b) => b[1].games - a[1].games || a[0].moves.length - b[0].moves.length)[0];
-    const classified = report.games[0]?.moves[report.opening.bookEndPly - 1]?.book;
-    const bookPgn = classified && report.opening.bookEndPly >= (side === 'black' ? 2 : 1) ? report.opening.canonicalPgn : undefined;
-    if (!best && !bookPgn) continue;
-    const id = best ? best[0].id : lineId(bookPgn!);
-    const status = studyStatus(progress(id), now);
-    const deviation = best && [...best[1].deviations.values()].sort((a, b) => b.games - a.games || a.ply - b.ply)[0];
-    results.push({
-      report, ...(best ? { line: best[0] } : { bookPgn }), coveredGames: best?.[1].games ?? 0,
-      ...(deviation ? { deviation } : {}), status, score: report.priorityScore * statusWeight[status],
-    });
+    const source = studySource(report, index);
+    if (!source) continue;
+    const status = studyStatus(progress(sourceId(source)), now);
+    results.push({ report, ...source, status, score: report.priorityScore * statusWeight[status] });
   }
   // Two variations can lead to the same course line. Recommend it once, for the more urgent one.
   const seen = new Set<string>();
   return results.sort((a, b) => b.score - a.score).filter(item => {
-    const id = item.line?.id ?? 'book:' + item.bookPgn;
+    const id = sourceId(item);
     if (seen.has(id)) return false;
     seen.add(id);
     return true;

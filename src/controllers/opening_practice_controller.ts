@@ -42,6 +42,16 @@ const immortalUrl = (game: ImmortalGame, side: Color) => '/openings/' + side + '
 const winner = (game: ImmortalGame): Color => game.result === '0-1' ? 'black' : 'white';
 const lineTrigger = (line: CourseStudyLine) => line.opponentMove ? 'After ' + moveLabel(line.startPly, line.opponentMove) : 'Main line';
 
+/** Moves laid out like a score sheet: one numbered row per move, White then Black. */
+function scoreSheet(sans: string[], current: number, seek: (ply: number) => void, label: string, from = 0) {
+  const rows: number[] = [];
+  for (let ply = from - from % 2; ply < sans.length; ply += 2) rows.push(ply);
+  const cell = (ply: number) => ply < from || ply >= sans.length ? html`<span></span>`
+    : html`<button aria-pressed=${current === ply + 1} @click=${() => seek(ply + 1)}>${sans[ply]}</button>`;
+  return html`<div class="score-sheet" role="group" aria-label=${label}>${rows.map(ply => html`
+    <span class="score-number">${ply / 2 + 1}.</span>${cell(ply)}${cell(ply + 1)}`)}</div>`;
+}
+
 /** A whole game replayed move by move: an immortal game or a master game from a study line. */
 interface GameView {
   title: string;
@@ -59,6 +69,13 @@ interface GameView {
   source: { label: string; url: string };
 }
 
+const shelfIntro: Record<Shelf, string> = {
+  courses: 'Learn a main line, then practice what to play when your opponent changes course.',
+  library: 'Every named opening line. Read the ideas, then play it from memory.',
+  immortal: 'The most celebrated games in chess history, traced back to their openings.',
+  repertoire: 'Lines you saved or finished. Review each one when it comes due.',
+};
+const statusTone = (entry?: OpeningProgress) => entry?.cleanRuns ? 'recalled' : entry ? 'started' : 'new';
 const lineStatus = (entry?: OpeningProgress) => entry?.cleanRuns ? 'Recalled' : entry?.guided ? 'Guided run complete' :
   entry?.studied ? 'Studied' : entry ? 'In progress' : 'New';
 
@@ -159,6 +176,7 @@ export default class extends Controller {
     const active = root === 'openings';
     const wasActive = !this.viewTarget.hidden;
     this.viewTarget.hidden = !active;
+    this.viewTarget.dataset.layout = 'page';
     this.releaseBoard();
     if (!active) {
       if (wasActive) render(nothing, this.viewTarget);
@@ -302,37 +320,51 @@ export default class extends Controller {
   private renderCourse(course: AttackingCourse) {
     const chapter = course.chapter;
     const link = lineUrl(chapter.pgn, this.side);
-    const { lines, core, earlier, later, further } = this.courseOutline(course);
+    const { lines, earlier, later, further } = this.courseOutline(course);
     const next = this.nextCourseLine(course);
-    const progress = next && this.notebook.get(this.side, lineId(next.pgn));
+    const started = next && this.notebook.get(this.side, lineId(next.pgn));
+    const recalled = lines.filter(line => this.notebook.get(this.side, lineId(line.pgn))?.cleanRuns).length;
     const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
-    document.title = course.name + ' · Opening courses';
-    render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Opening courses</a></div>
-      <header class="course-overview">
+    const action = !next ? 'Review the main line' : started ? 'Continue: ' + next.title : next.opponentMove ? 'Start: ' + next.title : 'Start the main line';
+    const group = (heading: string, note: string, items: CourseStudyLine[]) => items.length ? html`<section class="line-group">
+      <div class="line-group-heading"><h2>${heading}</h2><p>${note}</p></div>${this.lineRows(items)}</section>` : nothing;
+    document.title = course.name + ' · Courses';
+    render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Courses</a><span>/</span><span>${course.name}</span></div>
+      <header class="course-hero">
         ${this.diagram(course)}
-        <div><h1 tabindex="-1">${course.name}</h1><p>${course.plan}</p>
-          <small>${lines.length} study lines · ${lines.filter(l => this.notebook.get(this.side, lineId(l.pgn))?.cleanRuns).length} recalled as ${sideName(this.side)}</small></div>
+        <div class="course-hero-text">
+          <p class="course-eyebrow">${course.eco} · ${lines.length} study lines</p>
+          <h1 tabindex="-1">${course.name}</h1>
+          <p>${course.plan}</p>
+          <div class="course-progress"><span class="meter" aria-hidden="true"><i style=${'width:' + (recalled / lines.length) * 100 + '%'}></i></span>
+            <small>${recalled} of ${lines.length} recalled as ${sideName(this.side)}</small></div>
+          <div class="lesson-actions">
+            <a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${action}</a>
+            <button class="btn" @click=${() => this.startMixedReplies(course)}>Test 3 mixed replies</button>
+          </div>
+        </div>
         ${this.colors()}
       </header>
-      <div class="course-plan-body"><div class="school-section-heading course-practice-heading"><h2>Your study lines</h2>
-        <div class="lesson-actions">
-        <a class="btn primary small" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${next ? progress ? 'Continue line' :
-          next.opponentMove ? 'Start next line' : 'Start main line' : 'Review main line'}</a>
-        <button class="btn small" @click=${() => this.startMixedReplies(course)}>Test 3 mixed replies</button></div></div>
-      ${this.lineRows([chapter])}
-      ${earlier.length ? html`<h2 class="reply-group-heading">Earlier opponent choices</h2>${this.lineRows(earlier)}` : nothing}
-      ${later.length ? html`<h2 class="reply-group-heading">Replies in the main variation</h2>${this.lineRows(later)}` : nothing}
-      ${further.size ? html`<h2 class="reply-group-heading">Follow-up practice · ${lines.length - core.length - 1} lines</h2>
-        ${[...further].map(([parent, replies]) => html`<details class="course-followups" ?open=${!!next?.continuationOf && next.continuationOf === parent}>
-          <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
-          ${this.lineRows(replies)}</details>`)}` : nothing}
-      ${this.masterGameList(this.gamesFor(chapter), chapter.pgn, 'Master games in the main line')}
-      ${this.immortalList(game => this.immortalLinks.get(game.slug)?.course === course, 'Immortal games from this opening')}
-      <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
-      <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
-        <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
-      </a></li>`)}</ol></details>
-      <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></div></div>`, this.viewTarget);
+      <div class="course-body">
+        <div class="course-lines">
+          ${group('Main line', 'Learn this first. Every other line branches from it.', [chapter])}
+          ${group('Early choices', 'Your opponent leaves the main line before it starts.', earlier)}
+          ${group('Replies in the main line', 'Answers to each alternative along the way.', later)}
+          ${further.size ? html`<section class="line-group"><div class="line-group-heading"><h2>Follow-up lines</h2>
+            <p>Deeper practice after a reply. ${lines.length - 1 - earlier.length - later.length} lines.</p></div>
+            ${[...further].map(([parent, replies]) => html`<details class="course-followups" ?open=${!!next?.continuationOf && next.continuationOf === parent}>
+              <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
+              ${this.lineRows(replies)}</details>`)}</section>` : nothing}
+        </div>
+        <aside class="course-aside">
+          <section class="aside-panel"><h2>Key positions</h2>
+            <ol class="key-list">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
+              <b class="san">${moveLabel(ply - 1, p.steps[ply - 1].san)}</b><span>${note}</span></a></li>`)}</ol>
+            <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></section>
+          ${this.masterGameList(this.gamesFor(chapter), chapter.pgn, 'Master games')}
+          ${this.immortalList(game => this.immortalLinks.get(game.slug)?.course === course, 'Immortal games')}
+        </aside>
+      </div>`, this.viewTarget);
   }
 
   /** The course's study lines for this side, grouped and ordered as the course page lists them. */
@@ -367,23 +399,26 @@ export default class extends Controller {
       label = 'Opening library';
     }
     if (index < 0 || lines.length < 2) return nothing;
-    const link = (line: { pgn: string; name: string } | undefined, direction: 'prev' | 'next') => line
-      ? html`<a class=${'line-pager-' + direction} href=${lineUrl(line.pgn, this.side)} title=${line.name}>
-          ${direction === 'prev' ? html`<svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>` : nothing}
-          <span><small>${direction === 'prev' ? 'Previous line' : 'Next line'}</small><b>${line.name}</b></span>
-          ${direction === 'next' ? html`<svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>` : nothing}</a>`
-      : html`<span class=${'line-pager-' + direction}></span>`;
-    return html`<nav class="line-pager" aria-label=${label}>${link(lines[index - 1], 'prev')}
+    const previous = lines[index - 1];
+    const next = lines[index + 1];
+    return html`<nav class="line-pager" aria-label=${label}>
       <span class="line-pager-count">${this.course ? 'Line ' : ''}${(index + 1).toLocaleString()} of ${lines.length.toLocaleString()}</span>
-      ${link(lines[index + 1], 'next')}</nav>`;
+      ${previous ? html`<a class="line-pager-prev" href=${lineUrl(previous.pgn, this.side)} title=${previous.name}
+        aria-label=${'Previous line: ' + previous.name}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></a>` : nothing}
+      ${next ? html`<a class="line-pager-next" href=${lineUrl(next.pgn, this.side)} title=${next.name}>
+        <span><small>Next line</small><b>${next.name}</b></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>` : nothing}
+    </nav>`;
   }
 
   private lineRows(lines: CourseStudyLine[]) {
-    return html`<ol class="course-outline study-lines">${lines.map(line => {
+    return html`<ol class="line-list">${lines.map(line => {
       const id = lineId(line.pgn);
+      const entry = this.notebook.get(this.side, id);
       return html`<li><a href=${lineUrl(line.pgn, this.side)}>
-        <strong>${lineTrigger(line)}</strong><h3>${line.title}</h3>
-        <small>${this.turnsToRecall(this.byId.get(id)!)} · ${lineStatus(this.notebook.get(this.side, id))}</small></a></li>`;
+        <span class="line-trigger">${line.opponentMove ? moveLabel(line.startPly, line.opponentMove) : 'Main'}</span>
+        <span class="line-title">${line.title}</span>
+        <span class="line-meta">${this.turnsToRecall(this.byId.get(id)!)}</span>
+        <span class=${'line-status ' + statusTone(entry)}>${lineStatus(entry)}</span></a></li>`;
     })}</ol>`;
   }
 
@@ -413,22 +448,21 @@ export default class extends Controller {
     const due = this.dueLines;
     const recent = this.library.filter(line => this.notebook.get(this.side, line.id))
       .sort((a, b) => this.notebook.get(this.side, b.id)!.updated - this.notebook.get(this.side, a.id)!.updated)[0];
+    document.title = shelves[this.shelf] + ' · First Twelve';
+    const resume = this.shelf === 'courses' && (due.length || recent) ? html`<div class="resume-banner">
+      <div><small>${due.length ? 'Reviews due' : 'Pick up where you left off'}</small>
+        <b>${due.length ? due.length + ' ' + (due.length === 1 ? 'line is' : 'lines are') + ' ready for a test' : recent!.name}</b></div>
+      <a class="btn primary small" href=${due.length ? lineUrl(due[0].pgn, this.side) + '/test' : lineUrl(recent!.pgn, this.side)}>${due.length ? 'Start review' : 'Continue'}</a></div>` : nothing;
     render(html`<div class="school-heading">
-      <div><h1 tabindex="-1">Opening study</h1><p>${this.shelf === 'courses'
-        ? 'Learn the main line first. Then practice what to play when your opponent changes course.'
-        : this.shelf === 'immortal' ? 'Replay the most celebrated games in chess history and trace each one back to its opening.'
-        : 'Learn the ideas behind a line, then play it from memory.'}</p></div>
+      <div><h1 tabindex="-1">${shelves[this.shelf]}</h1><p>${shelfIntro[this.shelf]}</p></div>
       ${this.shelf === 'immortal' ? nothing : this.colors()}
     </div>
     <nav class="school-nav" aria-label="Opening study sections">${(Object.keys(shelves) as Shelf[]).map(key =>
-      html`<a href=${this.shelfUrl(key)} aria-current=${this.shelf === key ? 'page' : 'false'}>${shelves[key]}${key === 'repertoire' ? html` <span>${saved.length}</span>` : nothing}</a>`)}
+      html`<a href=${this.shelfUrl(key)} aria-current=${this.shelf === key ? 'page' : 'false'}>${shelves[key]}${key === 'repertoire' && saved.length ? html` <span>${saved.length}</span>` : nothing}</a>`)}
     </nav>
-    ${!this.notebook.persistent ? html`<p role="status">Browser storage is unavailable. Progress lasts for this visit.</p>` : nothing}
-    ${this.shelf === 'courses' ? html`
-      <div class="school-section-heading"><h2>Opening courses</h2>
-        ${due.length ? html`<a class="btn primary small" href=${lineUrl(due[0].pgn, this.side) + '/test'}>Review due lines (${due.length})</a>` :
-          recent ? html`<a class="text-button" href=${lineUrl(recent.pgn, this.side)}>Continue ${recent.name}</a>` : nothing}</div>
-      ${this.renderCourses()}` : this.shelf === 'immortal' ? this.renderImmortalShelf() : this.renderCatalog(saved, due)}
+    ${!this.notebook.persistent ? html`<p class="school-note" role="status">Browser storage is unavailable. Progress lasts for this visit.</p>` : nothing}
+    ${resume}
+    ${this.shelf === 'courses' ? this.renderCourses() : this.shelf === 'immortal' ? this.renderImmortalShelf() : this.renderCatalog(saved, due)}
     `, this.viewTarget);
   }
 
@@ -463,8 +497,9 @@ export default class extends Controller {
     const matches = findLines(catalog, this.query, this.side, true);
     this.page = Math.max(0, Math.min(this.page, Math.ceil(matches.length / PAGE) - 1));
     const start = this.page * PAGE;
-    return html`<div class="school-section-heading"><h2>${repertoire ? sideName(this.side) + ' repertoire' : 'All opening lines'}</h2>
-      ${repertoire && due.length ? html`<a class="btn primary" href=${lineUrl(due[0].pgn, this.side) + '/test'}>Review due lines (${due.length})</a>` : nothing}</div>
+    return html`${repertoire && due.length ? html`<div class="resume-banner"><div><small>Reviews due</small>
+        <b>${due.length} ${due.length === 1 ? 'line is' : 'lines are'} ready for a test</b></div>
+        <a class="btn primary small" href=${lineUrl(due[0].pgn, this.side) + '/test'}>Start review</a></div>` : nothing}
       ${repertoire && !saved.length ? html`<div class="school-message"><h3>Your repertoire is empty</h3>
         <p>Save a line while studying it, or complete a guided run to add it here.</p>
         <a class="btn" href=${this.shelfUrl('courses')}>Choose a course</a></div>` :
@@ -730,6 +765,7 @@ export default class extends Controller {
   }
 
   private renderLesson(p: LinePractice) {
+    this.viewTarget.dataset.layout = 'app';
     const chapter = this.lesson ?? this.referenceChapters.get(p.line.pgn);
     const ply = this.notePly ?? p.ply;
     const notes = this.notePly !== undefined;
@@ -739,8 +775,8 @@ export default class extends Controller {
     const title = blind ? (this.course?.name ?? p.line.eco) + ' recall test' : chapter?.title ?? p.line.name;
     document.title = title + ' · Opening study';
     render(html`
-      <div class="lesson-crumb"><a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>Opening study</a>
-        <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name} · Course plan</a>` : p.line.eco}
+      <div class="lesson-crumb"><a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>${this.course ? 'Courses' : 'Opening library'}</a>
+        <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a>` : html`<span>${p.line.eco}</span>`}
         <a class="lesson-repertoire" href=${this.shelfUrl('repertoire')}>My repertoire</a></div>
       <div class="school-heading lesson-heading"><div>
         <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
@@ -773,6 +809,17 @@ export default class extends Controller {
       </div>
       <a class="lesson-return text-button" href=${this.shelfUrl('repertoire')}>My repertoire</a>
     `, this.viewTarget);
+    this.revealCurrentMove();
+  }
+
+  /** Keep the selected move in view inside a long score sheet without moving the page. */
+  private revealCurrentMove() {
+    const sheet = this.viewTarget.querySelector<HTMLElement>('.score-sheet');
+    const current = sheet?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!sheet || !current) return;
+    const box = sheet.getBoundingClientRect();
+    const cell = current.getBoundingClientRect();
+    if (cell.top < box.top || cell.bottom > box.bottom) sheet.scrollTop += cell.top - box.top - box.height / 2;
   }
 
   private resumeRun(p: LinePractice) {
@@ -810,9 +857,14 @@ export default class extends Controller {
 
   /** Famous and master games that follow the line, shown under the lesson in every mode but a recall test. */
   private lineGames(p: LinePractice) {
-    return html`<div class="lesson-games">
-      ${this.lesson ? this.immortalList(game => this.immortalLinks.get(game.slug)?.line === this.lesson, 'Immortal games from this line') : nothing}
-      ${this.masterGameList(this.gamesFor(this.lesson ?? p.line), p.line.pgn, this.lesson?.continuationOf ? 'Master games in ' + this.lesson.continuationOf : 'Master games in this line')}</div>`;
+    const fromLine = (game: ImmortalGame) => !!this.lesson && this.immortalLinks.get(game.slug)?.line === this.lesson;
+    const masters = this.gamesFor(this.lesson ?? p.line);
+    const count = immortalGames.filter(fromLine).length + masters.length;
+    if (!count) return nothing;
+    // Collapsed by default: the drill comes first, the games are there when you want them.
+    return html`<details class="lesson-games"><summary><span>Games in this line</span><small>${count}</small></summary>
+      <div>${this.immortalList(fromLine, 'Immortal games')}
+      ${this.masterGameList(masters, p.line.pgn, this.lesson?.continuationOf ? 'Master games in ' + this.lesson.continuationOf : 'Master games')}</div></details>`;
   }
 
   /** Games recorded for a study line; follow-up lines share the games of the reply they extend. */
@@ -870,8 +922,7 @@ export default class extends Controller {
   }
 
   private renderImmortalShelf() {
-    return html`<div class="school-section-heading"><h2>Immortal games</h2><span class="catalog-status">${immortalGames.length} games</span></div>
-      <div class="course-grid immortal-grid">${immortalGames.map(game => {
+    return html`<div class="course-grid immortal-grid">${immortalGames.map(game => {
         const positions = gamePositions(game.pgn);
         const board = parseFen(positions[game.moments[0]?.ply ?? positions.length - 1].fen).unwrap().board;
         const link = this.immortalLinks.get(game.slug);
@@ -898,7 +949,7 @@ export default class extends Controller {
       // Notes open with their move, e.g. "18. Bd6 …", which the viewer already shows as the heading.
       moments: game.moments.map(({ ply, note }) => ({ ply, note: note.replace(/^\S+\s+\S+\s*/, '') })),
       momentsHeading: 'Famous moments',
-      crumbs: html`<a href=${this.shelfUrl('immortal')}>Opening study</a><span>/</span><a href=${this.shelfUrl('immortal')}>Immortal games</a>`,
+      crumbs: html`<a href=${this.shelfUrl('immortal')}>Immortal games</a>`,
       opening: () => html`${opening ? html`<p>${opening}</p>` : nothing}
         ${link ? html`<p>${this.sharedLine(game)} in the ${link.course.name} course.</p>
           <div class="lesson-actions"><a class="btn small" href=${link.line.learner && link.line.learner !== this.side ? courseUrl(link.course, this.side) : lineUrl(link.line.pgn, this.side)}>Study ${link.line.title}</a>
@@ -911,7 +962,7 @@ export default class extends Controller {
   private async openMasterGame(line: BookLine, id: string, version: number) {
     const name = this.lesson?.title ?? line.name;
     const lineLink = lineUrl(line.pgn, this.side);
-    const crumbs = html`<a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>Opening study</a><span>/</span>
+    const crumbs = html`<a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>${this.course ? 'Courses' : 'Opening library'}</a><span>/</span>
       ${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a><span>/</span>` : nothing}
       <a href=${lineLink}>${name}</a>`;
     const game = this.gamesFor(this.lesson ?? line).find(item => item.id === id);
@@ -974,6 +1025,7 @@ export default class extends Controller {
   }
 
   private updateGame() {
+    this.viewTarget.dataset.layout = 'app';
     const view = this.game!;
     const { positions, ply } = view;
     const position = positions[ply];
@@ -999,15 +1051,14 @@ export default class extends Controller {
           <div class="key-positions"><h3>${view.momentsHeading}</h3><div class="school-score">
             ${view.moments.map(item => html`<button aria-pressed=${ply === item.ply} @click=${() => this.seekGame(item.ply, true)}>${moveLabel(item.ply - 1, positions[item.ply].san)}</button>`)}
           </div></div>
-          <div class="school-score" role="group" aria-label="Game moves">
-            ${positions.slice(1).map((item, i) => html`<button aria-pressed=${ply === i + 1} @click=${() => this.seekGame(i + 1, true)}>${moveLabel(i, item.san)}</button>`)}
-          </div>
+          ${scoreSheet(positions.slice(1).map(item => item.san), ply, target => this.seekGame(target, true), 'Game moves')}
           <div class="game-opening"><h3>Opening</h3>${view.opening()}</div>
           <div class="lesson-actions"><button class="btn small" @click=${() => openPlayOn({ fen: position.fen, playerSide: ply % 2 ? 'black' : 'white',
             lastMove: position.squares, title: view.title, returnLabel: 'Back to ' + view.title })}>Play from here</button>
             <a class="lesson-source" href=${view.source.url} target="_blank" rel="noreferrer">Source: ${view.source.label}</a></div>
         </div></div>
       </div>`, this.viewTarget);
+    this.revealCurrentMove();
     const config: Config = { fen: position.fen, orientation: view.orientation, turnColor: ply % 2 ? 'black' : 'white',
       check: /[+#]$/.test(position.san), lastMove: position.squares };
     if (this.board) this.board.set(config);
@@ -1020,10 +1071,9 @@ export default class extends Controller {
   }
 
   private moveList(p: LinePractice, ply: number) {
-    return html`<div class="school-score" role="group" aria-label="Annotated move list">
-      <button aria-pressed=${ply === p.startPly} @click=${() => this.seek(p.startPly, true)}>Start</button>
-      ${p.steps.slice(p.startPly).map((step, i) => html`<button aria-pressed=${ply === p.startPly + i + 1} @click=${() => this.seek(p.startPly + i + 1, true)}>${moveLabel(p.startPly + i, step.san)}</button>`)}
-    </div>`;
+    return html`<div class="score-sheet-wrap"><button class="text-button" ?disabled=${ply === p.startPly} @click=${() => this.seek(p.startPly, true)}>
+      ${p.startPly ? 'Back to the start of the line' : 'Starting position'}</button>
+      ${scoreSheet(p.steps.map(step => step.san), ply, target => this.seek(target, true), 'Annotated move list', p.startPly)}</div>`;
   }
 
   private renderDrill(p: LinePractice, chapter?: OpeningChapter) {

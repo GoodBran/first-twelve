@@ -51,7 +51,6 @@ body .masthead .masthead-inner {
 
 .masthead .appearance-tools { flex: none; margin: 0; padding-left: 7px; border-left: 1px solid var(--line); }
 .masthead .icon-button { color: var(--muted); }
-.masthead .desk-menu > summary { color: var(--ink); }
 
 .site-nav { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 22px); }
 .site-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-size: .9rem; font-weight: 600; white-space: nowrap; }
@@ -62,11 +61,10 @@ body .masthead .masthead-inner {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
-.masthead .workspace-actions { color: var(--ink); }
 
 /* One heading voice: the UI sans, bold, sentence case. */
-:is(.workspace-title, .opening-school, .analysis-heading, .inspector, .analysis-coach, .modal) :is(h1,h2),
-.course-card h3, .course-outline h3 {
+:is( .opening-school, .analysis-heading, .analysis-coach, .modal) :is(h1,h2),
+.course-card h3 {
   font-family: var(--sans);
   font-weight: 700;
   text-transform: none;
@@ -75,14 +73,14 @@ body .masthead .masthead-inner {
 }
 /* One radius scale. */
 .btn, .candidate, .school-score button, .school-colors,
-.lesson-modes button, .dropzone, .modal, .side-toggle button { border-radius: var(--radius-sm); }
+.lesson-modes button, .dropzone, .modal { border-radius: var(--radius-sm); }
 .course-card, .lesson-panel, .analysis-coach,
 .panel, .school-message { border-radius: var(--radius-lg); }
 .course-entry { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 .school-colors a { border-radius: 4px; }
 .lesson-board, .analysis-board, .cg-wrap { border-radius: var(--radius-sm); }
 .course-card, .lesson-panel, .analysis-coach { box-shadow: var(--shadow); }
-.desk-open .desk-menu { margin-inline-start: 0; }
+
 .desk-open .appearance-tools { margin-left: 0; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline-offset: 2px; }
 
@@ -122,7 +120,7 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   font-size: clamp(1.0625rem, 1.25vw, 1.25rem);
   line-height: 1.55;
 }
-.hero-move { color: var(--ink); font: 650 .94em var(--mono); white-space: nowrap; }
+
 .play-position { margin-top: 28px; min-height: 48px; padding-inline: 20px; gap: 14px; font-size: 1rem; }
 .play-position span { font-size: 1.25em; line-height: 1; transition: transform .15s ease; }
 .play-position:hover span { transform: translateX(3px); }
@@ -178,7 +176,7 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   body .masthead .masthead-inner { gap: 4px; padding-inline: 9px; }
   .masthead .appearance-tools { padding: 0; border: 0; }
   .masthead .icon-button { width: 34px; }
-  .masthead .desk-menu > summary { padding-inline: 3px; }
+
   .site-nav { margin-inline-start: 6px; }
 }
 
@@ -189,8 +187,9 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   :root body main.shell,
   :root body .page-footer { width: 100%; }
   :root body .page-footer { padding-inline: var(--page-gutter); }
-  :root body:is(.school-open, .playing-on) main.shell { padding-inline: var(--page-gutter); }
-  body:not(.school-open, .playing-on) main > .school-message { margin: clamp(16px, 3vh, 40px) var(--page-gutter); }
+  /* Opening study adds its own gutter inside its scrolling view. */
+  :root body.playing-on main.shell { padding-inline: var(--page-gutter); }
+  body:not(.school-open, .playing-on) main > .school-message { margin: clamp(32px, 10vh, 96px) auto; }
 
   /* Home */
   .start-page { height: 100%; }
@@ -198,7 +197,6 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   .hero-photo { max-height: calc(100svh - 190px); }
 
   /* Featured position: the board stage hugs the board, the coach takes the rest. */
-
 
   /* Opening school: wider catalog, board and panel side by side from the left edge. */
   .course-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }

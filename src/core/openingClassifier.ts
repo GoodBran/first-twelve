@@ -1,12 +1,4 @@
-import { compareOpenings, summarizeOpening } from './openingStats.ts';
-import type {
-  AnalysisFilters,
-  ClassifiedOpening,
-  EcoEpdMap,
-  OpeningTreeFamilyNode,
-  ParsedMove,
-  VariationReport,
-} from './types.ts';
+import type { ClassifiedOpening, EcoEpdMap, ParsedMove } from './types.ts';
 
 export function splitOpeningName(fullName: string): {
   family: string;
@@ -130,48 +122,6 @@ export function classifyOpeningFromMoves(
 // ECO treats accepted/declined gambits and some move-order qualifiers as separate names.
 export function openingFamily(opening: ClassifiedOpening): string {
   return opening.family.replace(/, with .*$| (Accepted|Declined)$/, '');
-}
-
-function branchName(opening: ClassifiedOpening, family: string): string {
-  const qualifier = opening.family.slice(family.length).replace(/^[, ]+/, '');
-  if (!qualifier) return opening.variation;
-  return opening.fullName.includes(':') ? qualifier + ' · ' + opening.variation : qualifier;
-}
-
-function summarizeLines(lines: VariationReport[]) {
-  const stats = summarizeOpening(lines.flatMap(line => line.gameAnalyses));
-  const worstHealth: VariationReport['health'] = (['weak', 'shaky', 'strong'] as const)
-    .find(health => lines.some(line => line.health === health)) ?? 'pending';
-  return { ...stats, worstHealth };
-}
-
-export function buildOpeningTree(
-  reports: VariationReport[],
-  sortBy: AnalysisFilters['sortBy'] = 'priority',
-): OpeningTreeFamilyNode[] {
-  const grouped = Map.groupBy(reports, (r) => openingFamily(r.opening));
-  const families: OpeningTreeFamilyNode[] = [];
-
-  for (const [family, lines] of grouped) {
-    const variations = lines.toSorted((a, b) => compareOpenings(a, b, sortBy));
-    const branches = Map.groupBy(variations, (line) => branchName(line.opening, family));
-    const groups = Array.from(branches, ([variation, leaves]) => ({
-      ...summarizeLines(leaves),
-      id: `var-${family}-${variation}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      variation,
-      leaves,
-    }));
-
-    families.push({
-      ...summarizeLines(variations),
-      id: `fam-${family.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      family,
-      variations,
-      groups: groups.toSorted((a, b) => compareOpenings(a, b, sortBy)),
-    });
-  }
-
-  return families.toSorted((a, b) => compareOpenings(a, b, sortBy) || a.family.localeCompare(b.family));
 }
 
 let cachedEcoMap: EcoEpdMap | null = null;

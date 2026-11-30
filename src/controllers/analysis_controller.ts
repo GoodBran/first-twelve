@@ -94,8 +94,7 @@ export default class AnalysisController extends Controller {
     store.cancelAnalysis();
     await evalCache.clear();
     store.evalMap.clear();
-    store.deepEvalMap.clear();
-    store.recomputeReports(false);
+    store.recomputeReports();
     store.notify({
       type: 'info',
       title: 'Local eval cache cleared',

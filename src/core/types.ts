@@ -171,35 +171,6 @@ export interface VariationReport {
   gameAnalyses: GameOpeningAnalysis[];
 }
 
-export interface OpeningTreeVariationGroup {
-  id: string;
-  variation: string;
-  gameCount: number;
-  wins: number;
-  draws: number;
-  losses: number;
-  scoreRate: number;
-  avgExitEvalCp: number | null;
-  worstHealth: 'strong' | 'shaky' | 'weak' | 'pending';
-  leaves: VariationReport[];
-}
-
-export interface OpeningTreeFamilyNode {
-  priorityScore: number;
-  id: string;
-  family: string;
-  gameCount: number;
-  wins: number;
-  draws: number;
-  losses: number;
-  scoreRate: number;
-  avgExitEvalCp: number | null;
-  avgPeakDrop: number | null;
-  worstHealth: 'strong' | 'shaky' | 'weak' | 'pending';
-  variations: VariationReport[];
-  groups: OpeningTreeVariationGroup[];
-}
-
 export interface AnalysisFilters {
   color: Color;
   timeClasses: TimeClass[];

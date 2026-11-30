@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildOpeningTree } from '../src/core/openingClassifier.ts';
 import { classifyTimeControl, parseChessComPgn } from '../src/core/pgnParser.ts';
 import type { AnalysisFilters, EcoEpdMap, PositionEval } from '../src/core/types.ts';
 import {
@@ -74,7 +73,7 @@ describe('Specific opening classification & transpositions', () => {
 });
 
 describe('Engine-backed weakness scoring & mistake clustering', () => {
-  it('ranks and filters whole opening families while keeping their exact lines selectable', () => {
+  it('ranks and filters openings, counting a family toward the minimum through all its lines', () => {
     const records = [
       ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
       ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
@@ -89,30 +88,28 @@ describe('Engine-backed weakness scoring & mistake clustering', () => {
       color: 'white', timeClasses: ['rapid'], minGames: 1, searchQuery: '', sortBy: 'games',
     };
     const evals = new Map<string, PositionEval>();
-    const families = (patch: Partial<AnalysisFilters> = {}) => {
-      const active = { ...filters, ...patch };
-      return buildOpeningTree(buildVariationReports(games, 'Hero', evals, active), active.sortBy);
-    };
+    const reports = (patch: Partial<AnalysisFilters> = {}) =>
+      buildVariationReports(games, 'Hero', evals, { ...filters, ...patch });
 
-    const [gambit, french] = families();
-    expect(gambit.family).toBe("King's Gambit");
-    expect(gambit.gameCount).toBe(3);
-    expect(gambit.scoreRate).toBeCloseTo(2 / 3);
-    expect(gambit.variations.map(v => v.opening.family)).toEqual(["King's Gambit Accepted", "King's Gambit Declined"]);
-    expect(families({ minGames: 3 })).toEqual([gambit]);
-    expect(families({ sortBy: 'priority' })[0].family).toBe(french.family);
-    expect(families({ sortBy: 'winRate' })[0].family).toBe(french.family);
-    expect(families({ searchQuery: 'Fischer' })[0].gameCount).toBe(2);
-    expect(families({ color: 'black' })).toEqual([]);
+    const [accepted] = reports();
+    expect(accepted.opening.family).toBe("King's Gambit Accepted");
+    expect(accepted.gameCount).toBe(2);
+    expect(reports()).toHaveLength(3);
+    // The King's Gambit family has three games across two lines; the French has one.
+    expect(reports({ minGames: 3 }).map(r => r.opening.family).sort())
+      .toEqual(["King's Gambit Accepted", "King's Gambit Declined"]);
+    expect(reports({ sortBy: 'winRate' })[0].scoreRate).toBe(0);
+    expect(reports({ searchQuery: 'Fischer' })[0].gameCount).toBe(2);
+    expect(reports({ color: 'black' })).toEqual([]);
 
-    // A partially analyzed family already has a measured drop before its exit is evaluated.
+    // A partially analyzed opening already has a measured drop before its exit is evaluated.
     const [move, reply] = games[3].moves.slice(2, 4);
     for (const epd of [move.epdBefore, move.epdAfter, reply.epdAfter]) {
       evals.set(epd, { epd, depth: 12, scoreCp: epd === move.epdBefore ? 0 : -250,
         mate: null, bestMoveUci: null, pvUci: [] });
     }
-    const [largestDrop] = families({ sortBy: 'evalDrop' });
-    expect(largestDrop.family).toBe(french.family);
+    const [largestDrop] = reports({ sortBy: 'evalDrop' });
+    expect(largestDrop.opening.family).toBe('French Defense');
     expect(largestDrop.avgPeakDrop).toBeGreaterThan(15);
     expect(largestDrop.avgExitEvalCp).toBeNull();
   });
@@ -195,10 +192,7 @@ describe('Engine-backed weakness scoring & mistake clustering', () => {
     expect(rep.mistakeClusters[0].occurrences).toBe(2);
     expect(rep.mistakeClusters[0].playedSan).toBe('d4');
     expect(rep.mistakeClusters[0].bestMoveSan).toBe('Bc4');
-
-    const tree = buildOpeningTree(reports);
-    expect(tree).toHaveLength(1);
-    expect(tree[0].worstHealth).toBe('weak');
+    expect(rep.health).toBe('weak');
   });
 
   it('maps centipawns monotonically to Win% [0..100]', () => {

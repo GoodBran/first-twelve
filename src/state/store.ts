@@ -1,4 +1,4 @@
-import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
+import { loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
 import { clearLibrary, readLibrary, saveImportedGames, saveLibraryPlayer } from '../core/gameLibrary.ts';
 import {
@@ -11,7 +11,6 @@ import {
   type AnalysisFilters,
   type DepthPreset,
   type EcoEpdMap,
-  type OpeningTreeFamilyNode,
   type ParsedGame,
   type PositionEval,
   type VariationReport,
@@ -51,7 +50,6 @@ export class AppStore extends EventTarget {
   }
 
   evalMap = new Map<string, PositionEval>();
-  deepEvalMap = new Map<string, PositionEval>();
 
   filters = defaultFilters();
 
@@ -69,16 +67,6 @@ export class AppStore extends EventTarget {
   };
 
   reports: VariationReport[] = [];
-  openingTree: OpeningTreeFamilyNode[] = [];
-
-  selectedVariationKey: string | null = null;
-  selectedMistakeId: string | null = null;
-  selectedGameId: string | null = null;
-  selectedPly: number | null = null;
-  drillActive = false;
-
-  private inspected = false;
-  private deepRequest?: { epd: string; done: Promise<void> };
   private recomputeTimer: number | null = null;
 
   private emit(type: string, detail?: unknown): void {
@@ -136,7 +124,6 @@ export class AppStore extends EventTarget {
 
     if (options.sample || this.isSample || !this.games.length) {
       this.filters = defaultFilters();
-      this.inspected = false;
       enginePool.cancel();
       this.analysisStatus = 'idle';
     }
@@ -187,7 +174,7 @@ export class AppStore extends EventTarget {
     this.playerName = selected?.name ?? this.availablePlayers[0]?.name ?? '';
     this.selectAvailableColor();
 
-    this.recomputeReports(true);
+    this.recomputeReports();
     this.emit('games:changed');
   }
 
@@ -210,11 +197,6 @@ export class AppStore extends EventTarget {
     this.playerName = '';
     this.availablePlayers = [];
     this.reports = [];
-    this.openingTree = [];
-    this.selectedVariationKey = null;
-    this.selectedMistakeId = null;
-    this.selectedGameId = null;
-    this.selectedPly = null;
     this.analysisStatus = 'idle';
     this.progress = {
       completed: 0,
@@ -226,17 +208,13 @@ export class AppStore extends EventTarget {
     };
     this.emit('games:changed');
     this.emit('analysis:status');
-    this.emit('selection:changed');
   }
 
   setPlayerName(name: string): void {
     if (name === this.playerName) return;
     this.playerName = name;
     this.selectAvailableColor();
-    this.selectedVariationKey = null;
-    this.selectedMistakeId = null;
-    this.selectedGameId = null;
-    this.recomputeReports(true);
+    this.recomputeReports();
     this.emit('filters:changed');
     if (!this.isSample) {
       void saveLibraryPlayer(name).catch(() => {
@@ -259,7 +237,7 @@ export class AppStore extends EventTarget {
 
   updateFilters(patch: Partial<AnalysisFilters>): void {
     this.filters = { ...this.filters, ...patch };
-    this.recomputeReports(true);
+    this.recomputeReports();
     this.emit('filters:changed');
   }
 
@@ -326,7 +304,7 @@ export class AppStore extends EventTarget {
       },
       onComplete: () => {
         this.analysisStatus = 'done';
-        this.recomputeReports(!this.inspected);
+        this.recomputeReports();
         this.emit('analysis:status');
       },
       onError: (err) => {
@@ -356,7 +334,7 @@ export class AppStore extends EventTarget {
   cancelAnalysis(): void {
     enginePool.cancel();
     this.analysisStatus = 'idle';
-    this.recomputeReports(false);
+    this.recomputeReports();
     this.emit('analysis:status');
   }
 
@@ -364,11 +342,11 @@ export class AppStore extends EventTarget {
     if (this.recomputeTimer !== null) return;
     this.recomputeTimer = window.setTimeout(() => {
       this.recomputeTimer = null;
-      this.recomputeReports(false);
+      this.recomputeReports();
     }, 280);
   }
 
-  recomputeReports(resetSelectionIfMissing: boolean): void {
+  recomputeReports(): void {
     this.reports = buildVariationReports(
       this.games,
       this.playerName,
@@ -376,111 +354,7 @@ export class AppStore extends EventTarget {
       this.filters,
       24,
     );
-    this.openingTree = buildOpeningTree(this.reports, this.filters.sortBy);
-
-    if (
-      resetSelectionIfMissing ||
-      !this.selectedVariationKey ||
-      !this.reports.some((r) => r.key === this.selectedVariationKey)
-    ) {
-      const top = this.openingTree[0]?.variations[0];
-      if (top) {
-        this.selectVariation(top.key, false);
-      } else {
-        this.selectedVariationKey = null;
-        this.selectedMistakeId = null;
-        this.selectedGameId = null;
-        this.selectedPly = null;
-      }
-    }
-
     this.emit('reports:updated');
-  }
-
-  getSelectedVariation(): VariationReport | null {
-    if (!this.selectedVariationKey) return null;
-    return this.reports.find((r) => r.key === this.selectedVariationKey) ?? null;
-  }
-
-  selectVariation(variationKey: string, triggerDeep = true): void {
-    const report = this.reports.find((r) => r.key === variationKey);
-    if (!report) return;
-
-    this.inspected = triggerDeep;
-    this.selectedVariationKey = variationKey;
-    const topMistake = report.mistakeClusters[0] ?? null;
-
-    if (topMistake) {
-      this.selectedMistakeId = topMistake.id;
-      this.selectedGameId = topMistake.gameIds[0] ?? report.games[0]?.id ?? null;
-      this.selectedPly = topMistake.ply;
-      if (triggerDeep) {
-        void this.requestDeepEval(topMistake.epdBefore);
-      }
-    } else {
-      this.selectedMistakeId = null;
-      const firstGame = report.games[0] ?? null;
-      this.selectedGameId = firstGame?.id ?? null;
-      this.selectedPly = firstGame
-        ? Math.min(firstGame.opening.bookEndPly + 1, firstGame.moves.length)
-        : null;
-    }
-
-    this.emit('selection:changed');
-  }
-
-  selectMistake(mistakeId: string): void {
-    const report = this.getSelectedVariation();
-    if (!report) return;
-    const cluster = report.mistakeClusters.find((m) => m.id === mistakeId);
-    if (!cluster) return;
-
-    this.inspected = true;
-    this.selectedMistakeId = cluster.id;
-    this.selectedGameId = cluster.gameIds[0] ?? this.selectedGameId;
-    this.selectedPly = cluster.ply;
-    this.emit('selection:changed');
-    void this.requestDeepEval(cluster.epdBefore);
-  }
-
-  selectGameAndPly(gameId: string, ply: number): void {
-    this.inspected = true;
-    this.selectedMistakeId = null;
-    this.selectedGameId = gameId;
-    this.selectedPly = ply;
-    this.emit('selection:changed');
-
-    const game = this.games.find((g) => g.id === gameId);
-    const move = game?.moves[ply - 1];
-    if (move) {
-      void this.requestDeepEval(move.epdBefore).then(() => {
-        if (this.selectedGameId === gameId && this.selectedPly === ply && !this.evalMap.has(move.epdAfter)) {
-          return this.requestDeepEval(move.epdAfter);
-        }
-      });
-    }
-  }
-
-  async requestDeepEval(epd: string): Promise<void> {
-    this.inspected = true;
-    if (this.deepEvalMap.has(epd)) {
-      this.emit('deep-eval:ready', this.deepEvalMap.get(epd));
-      return;
-    }
-    if (this.deepRequest?.epd === epd) return this.deepRequest.done;
-    const done = enginePool.analyzePositionDeep(epd, 16, 3).then(result => {
-      if (result) {
-        this.deepEvalMap.set(epd, result);
-        this.evalMap.set(epd, result);
-        this.emit('deep-eval:ready', result);
-      }
-    });
-    this.deepRequest = { epd, done };
-    try {
-      await done;
-    } finally {
-      if (this.deepRequest?.done === done) this.deepRequest = undefined;
-    }
   }
 
   getColorSummary(color: 'white' | 'black'): { count: number; wins: number; draws: number; losses: number } {
