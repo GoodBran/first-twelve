@@ -1,7 +1,6 @@
 import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
 import { clearLibrary, readLibrary, saveImportedGames, saveLibraryPlayer } from '../core/gameLibrary.ts';
-import { practiceEpds, recentPracticeGames } from '../core/gamePractice.ts';
 import {
   buildVariationReports,
   extractUniqueOpeningEpds,
@@ -287,8 +286,7 @@ export class AppStore extends EventTarget {
 
   async startAnalysis(): Promise<void> {
     const targetGames = this.getFilteredPlayerGames();
-    const practiceGames = recentPracticeGames(this.games, this.playerName);
-    if (!practiceGames.length) {
+    if (!targetGames.length) {
       this.notify({
         type: 'warning',
         title: 'No games to analyze',
@@ -300,7 +298,7 @@ export class AppStore extends EventTarget {
     const depth = DEPTH_PRESET_MAP[this.depthPreset];
     this.analysisDepth = depth;
     const openings = extractUniqueOpeningEpds(targetGames, 24);
-    const epds = [...new Set([...practiceGames.flatMap(game => practiceEpds(game, this.playerName)), ...openings.epds])];
+    const epds = openings.epds;
 
     enginePool.setWorkerCount(this.workerCount);
     this.analysisStatus = 'running';

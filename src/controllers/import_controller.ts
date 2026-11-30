@@ -312,12 +312,13 @@ export default class ImportController extends Controller {
     }, 'Reading games…');
   }
 
-  async practiceWithMyGames(event: MouseEvent): Promise<void> {
+  async reviewMyOpenings(event: MouseEvent): Promise<void> {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    const from = location.pathname;
     await store.restoreLibrary();
-    if (location.pathname !== '/') return;
-    if (store.games.length) navigate('/practice');
+    if (location.pathname !== from) return;
+    if (store.games.length) navigate('/analysis');
     else this.openImportDialog();
   }
 
@@ -381,8 +382,8 @@ export default class ImportController extends Controller {
       }
       if (this.importDialogTarget.open) this.importDialogTarget.close();
       status.textContent = '';
-      navigate('/practice');
-      document.getElementById('practice-heading')?.focus({ preventScroll: true });
+      navigate('/analysis');
+      document.getElementById('review-title')?.focus({ preventScroll: true });
       const title = added + (added === 1 ? ' game loaded' : ' games loaded');
       const sample = store.isSample;
       // Closing a dialog moves the toast host back to the desk.
@@ -420,8 +421,8 @@ export default class ImportController extends Controller {
         this.populateDefaultMonths();
       }
       this.statusTextTarget.textContent = '';
-      navigate(store.games.length ? '/practice' : '/');
-      document.querySelector<HTMLElement>(store.games.length ? '#practice-heading' : '#welcome-title')?.focus();
+      navigate(store.games.length ? '/analysis' : '/');
+      document.querySelector<HTMLElement>(store.games.length ? '#review-title' : '#welcome-title')?.focus();
     } catch {
       store.notify({ type: 'error', title: 'Couldn’t clear saved games', message: 'Your review is still open. Try clearing the games again.' });
     } finally {

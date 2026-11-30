@@ -1,5 +1,5 @@
 import type { Chess } from 'chessops/chess';
-import { playerChance, positionAt, replay, sameMove } from './gamePractice.ts';
+import { playerChance, positionAt, replay, sameMove } from './position.ts';
 import { readPracticeMove } from './openingPractice.ts';
 import { classifyWinPctLoss, cpToWinPct } from './weaknessScorer.ts';
 import type { Color, MoveSeverity, MultiPvLine, PositionEval } from './types.ts';

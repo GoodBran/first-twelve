@@ -2,7 +2,7 @@ import { equalsIgnoreMoves } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import type { SquareName } from 'chessops/types';
-import { positionAt, replay } from './gamePractice.ts';
+import { positionAt, replay } from './position.ts';
 import { describeMove, readPracticeMove } from './openingPractice.ts';
 import type { Color, PositionEval } from './types.ts';
 import { gradeMove, type MoveQuality } from './moveQuality.ts';

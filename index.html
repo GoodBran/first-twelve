@@ -21,20 +21,20 @@
       html[data-route-pending] #main-content > :not(.route-loading, .play-on) { display: none !important; }
       html[data-route-pending] body:not(.playing-on) .route-loading { display: block; padding-block: 2rem; }
     </style>
-    <title>First Twelve · Practice from your games</title>
+    <title>First Twelve · Opening trainer</title>
     <meta name="application-name" content="First Twelve" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#141936" media="(prefers-color-scheme: dark)" />
     <link rel="preload" href="/fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
     <meta
       name="description"
-      content="Replay turning points from your own chess games, test a move, and see the reply you missed."
+      content="Learn chess openings move by move, test them from memory, and see which openings in your own games need study."
     />
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   </head>
-  <body data-controller="navigation import analysis theme sound opening-practice game-practice" data-sound-volume-value="0.32">
+  <body data-controller="navigation import analysis theme sound opening-practice" data-sound-volume-value="0.32">
     <svg class="icon-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <symbol id="i-grid" viewBox="0 0 24 24">
@@ -115,9 +115,7 @@
         <a class="brand" href="/" aria-label="First Twelve home">
           <span class="brand-flag" aria-hidden="true"></span><span>First Twelve</span>
         </a>
-        <span class="desk-label">Study desk</span>
-        <a class="school-exit text-button" href="/practice">Study desk</a>
-        <details class="desk-menu compact-disclosure" data-controller="compact-disclosure"
+                <details class="desk-menu compact-disclosure" data-controller="compact-disclosure"
           data-action="click@window->compact-disclosure#dismissOutside keydown.esc@window->compact-disclosure#escape">
           <summary>Tools</summary>
           <div class="workspace-actions">
@@ -132,7 +130,10 @@
             </button>
           </div>
         </details>
-        <a class="training-nav" href="/training" aria-label="Training index"><span class="index-full">Training index</span><span class="index-short">Index</span><span class="index-arrow" aria-hidden="true">↗</span></a>
+        <nav class="site-nav" aria-label="Main">
+          <a href="/openings" data-site-nav="openings">Courses</a>
+          <a href="/analysis" data-site-nav="analysis" data-action="import#reviewMyOpenings">My openings</a>
+        </nav>
         <div class="appearance-tools">
           <button
             type="button"
@@ -166,13 +167,12 @@
       <div class="start-page" data-navigation-target="landing">
         <section class="front-page home-hero" aria-labelledby="welcome-title">
           <div class="hero-copy">
-            <p class="hero-eyebrow">Featured position</p>
-            <h1 id="welcome-title" tabindex="-1">Down a queen.</h1>
-            <p class="hero-lead">Black just took your queen with <b class="hero-move">5…Bxd1</b>. White has mate in two. Can you find it?</p>
-            <a class="btn primary play-position" href="/training/queen-sacrifice">Play the position <span aria-hidden="true">→</span></a>
-            <nav class="home-paths" aria-label="More ways to train">
-              <a href="/practice" data-action="import#practiceWithMyGames">Practice with my games</a>
-              <a href="/openings">Learn an opening</a>
+            <p class="hero-eyebrow">Opening trainer</p>
+            <h1 id="welcome-title" tabindex="-1">Own your first twelve moves.</h1>
+            <p class="hero-lead">Learn opening lines move by move, then test them from memory. Bring your games and see which openings you face most, where you lose points, and what to study next.</p>
+            <a class="btn primary play-position" href="/openings">Browse courses <span aria-hidden="true">→</span></a>
+            <nav class="home-paths" aria-label="More ways to start">
+              <a href="/analysis" data-action="import#reviewMyOpenings">Find what to study from my games</a>
               <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
             </nav>
           </div>
@@ -284,32 +284,11 @@
               <p class="import-status" role="status" data-import-target="statusText"></p>
             </section>
         </div>
-        <section class="quick-practice" aria-labelledby="quick-heading">
-          <h1 tabindex="-1" id="quick-heading">Quick challenges</h1>
-          <div class="practice-example" data-game-practice-target="home"></div>
-          <div data-game-practice-target="journal"></div>
-        </section>
       </div>
 
       <section hidden data-dashboard-target="workspace" data-navigation-target="workspace" class="workspace" aria-label="Study desk">
-        <nav class="practice-nav" aria-label="Study view">
-          <a class="btn small" data-game-practice-target="practiceTab" href="/practice">Game practice</a>
-          <a class="btn small" data-game-practice-target="openingTab" href="/analysis"><span class="filter-full">Opening analysis</span><span class="filter-short">My openings</span></a>
-          <a class="btn small" href="/openings"><span class="filter-full">Learn an opening</span><span class="filter-short">Learn</span></a>
-        </nav>
-        <section class="practice-desk" data-game-practice-target="desk" aria-labelledby="practice-heading">
-          <div class="practice-desk-heading">
-            <div>
-              <h1 id="practice-heading" tabindex="-1">Game practice</h1>
-              <div class="practice-player"><p class="minor" data-game-practice-target="summary"></p>
-                <button class="text-button" type="button" data-action="analysis#openSettings">Change player</button></div>
-            </div>
-            <div data-game-practice-target="picker"></div>
-          </div>
-          <div data-game-practice-target="session"></div>
-          <div data-game-practice-target="journal"></div>
-        </section>
-        <div class="review-grid" data-game-practice-target="openings" hidden>
+        <section class="study-next" data-dashboard-target="studyNext" aria-labelledby="study-next-title" hidden></section>
+        <div class="review-grid">
           <section class="panel repertoire" aria-labelledby="review-title">
             <div class="workspace-title">
               <h1 id="review-title" tabindex="-1">Your openings</h1>
@@ -338,7 +317,7 @@
                   />
                   <label
                     >Sort by<select data-dashboard-target="sortSelect" data-action="dashboard#onSortChange">
-                      <option value="priority">Practice priority</option>
+                      <option value="priority">Study priority</option>
                       <option value="evalDrop">Biggest drop</option>
                       <option value="games">Most played</option>
                       <option value="winRate">Lowest score</option>
@@ -560,10 +539,10 @@
       </section>
       </div>
       <section class="opening-school" aria-label="Opening study" data-opening-practice-target="view" hidden></section>
-      <section class="training" aria-label="Training" data-controller="training" hidden></section>
       <section class="school-message" data-navigation-target="emptyAnalysis" hidden>
-        <h1 tabindex="-1">Opening analysis</h1><p>Import your games to review the openings you’ve played.</p>
-        <button class="btn primary" type="button" data-action="import#openImportDialog">Import games</button>
+        <h1 tabindex="-1">My openings</h1><p>Import your games to see which openings you face most, where you lose points, and which lines to study next.</p>
+        <div class="lesson-actions"><button class="btn primary" type="button" data-action="import#openImportDialog">Import games</button>
+          <button class="btn" type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button></div>
       </section>
       <section class="school-message" data-navigation-target="notFound" hidden>
         <h1 tabindex="-1">Page not found</h1><a class="btn" href="/">Go home</a>

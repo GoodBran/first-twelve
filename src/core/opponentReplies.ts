@@ -3,7 +3,7 @@ import { Chess } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import type { AttackingCourse } from './attackingCourses.ts';
 import { courseStudyLines } from './courseStudy.ts';
-import { replay } from './gamePractice.ts';
+import { replay } from './position.ts';
 import { lineId, readPracticeMove, type LinePractice } from './openingPractice.ts';
 import type { PlayOnSource } from './playOn.ts';
 import type { Color } from './types.ts';

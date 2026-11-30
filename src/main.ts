@@ -8,7 +8,6 @@ import { Application } from '@hotwired/stimulus';
 import ClipboardController from './controllers/rb/clipboard_controller.js';
 import SoundController from './controllers/rb/sound_controller.js';
 import PlayOnController from './controllers/play_on_controller.ts';
-import GamePracticeController from './controllers/game_practice_controller.ts';
 import TabsController from './controllers/rb/tabs_controller.js';
 import ToastController from './controllers/rb/toast_controller.js';
 import TooltipController from './controllers/rb/tooltip_controller.js';
@@ -23,7 +22,6 @@ import OpeningPracticeController from './controllers/opening_practice_controller
 import ImportController from './controllers/import_controller.ts';
 import NavigationController from './controllers/navigation_controller.ts';
 import ThemeController from './controllers/theme_controller.ts';
-import TrainingController from './controllers/training_controller.ts';
 import { store, type ToastDetail } from './state/store.ts';
 import { startRouter } from './ui/router.ts';
 
@@ -33,8 +31,6 @@ const app = Application.start();
 // Register Rails Blocks UI controllers
 app.register('sound', SoundController);
 app.register('play-on', PlayOnController);
-app.register('game-practice', GamePracticeController);
-app.register('training', TrainingController);
 app.register('tabs', TabsController);
 app.register('tree-view', TreeViewController);
 app.register('clipboard', ClipboardController);

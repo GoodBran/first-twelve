@@ -1,21 +1,22 @@
 export const routeChange = 'app:route';
 let renderedPath = '';
 
+// Game practice and the training puzzles were retired; their links land on the nearest opening page.
+const retired: [RegExp, string][] = [[/^\/practice\/?$/, '/analysis'], [/^\/training(?:\/.*)?$/, '/openings']];
+
 function sectionFor(path: string) {
   if (path === '/') return 'home';
-  if (/^\/practice\/?$/.test(path)) return 'practice';
   if (/^\/analysis\/?$/.test(path)) return 'analysis';
-  if (/^\/training(?:\/|$)/.test(path)) return 'training';
   if (/^\/openings(?:\/|$)/.test(path)) return 'openings';
+  if (retired.some(([pattern]) => pattern.test(path))) return 'retired';
   return 'not-found';
 }
 
 export function pageFor(path: string, libraryReady: boolean, hasGames: boolean) {
   const section = sectionFor(path);
-  if (section !== 'practice' && section !== 'analysis') return section;
+  if (section !== 'analysis') return section === 'retired' ? 'not-found' : section;
   if (!libraryReady) return 'loading';
-  if (section === 'analysis') return hasGames ? 'analysis' : 'empty-analysis';
-  return hasGames ? 'practice' : 'quick';
+  return hasGames ? 'analysis' : 'empty-analysis';
 }
 
 // Legacy bookmarks carry the full route in the fragment, including encoded SAN.
@@ -27,6 +28,8 @@ export function canonicalUrl(url: URL): URL {
     result.hash = '';
   }
   result.pathname = result.pathname.replace(/\/+$/, '') || '/';
+  const moved = retired.find(([pattern]) => pattern.test(result.pathname));
+  if (moved) result.pathname = moved[1];
   return result;
 }
 

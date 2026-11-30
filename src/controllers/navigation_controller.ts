@@ -3,12 +3,10 @@ import { store } from '../state/store.ts';
 import { pageFor, routeChange } from '../ui/router.ts';
 
 const titles = {
-  home: 'First Twelve · Practice from your games',
-  loading: 'Study desk · First Twelve',
-  practice: 'Game practice · First Twelve',
-  quick: 'Quick challenges · First Twelve',
-  analysis: 'Opening analysis · First Twelve',
-  'empty-analysis': 'Opening analysis · First Twelve',
+  home: 'First Twelve · Opening trainer',
+  loading: 'My openings · First Twelve',
+  analysis: 'My openings · First Twelve',
+  'empty-analysis': 'My openings · First Twelve',
   'not-found': 'Page not found · First Twelve',
 };
 
@@ -47,18 +45,21 @@ export default class extends Controller {
 
   private render = () => {
     const page = pageFor(location.pathname, store.libraryReady, store.games.length > 0);
-    const desk = page === 'practice' || page === 'analysis';
-    this.landingTarget.hidden = page !== 'home' && page !== 'quick';
+    const desk = page === 'analysis';
+    this.landingTarget.hidden = page !== 'home';
     this.workspaceTarget.hidden = !desk;
     this.deskTarget.hidden = this.landingTarget.hidden && !desk;
     this.emptyAnalysisTarget.hidden = page !== 'empty-analysis';
     this.notFoundTarget.hidden = page !== 'not-found';
     document.body.classList.toggle('desk-open', desk);
-    document.body.classList.toggle('quick-open', page === 'quick');
     document.body.classList.toggle('school-open', page === 'openings');
-    document.body.classList.toggle('training-open', page === 'training');
     document.documentElement.toggleAttribute('data-route-pending', page === 'loading');
-    if (page !== 'openings' && page !== 'training') document.title = titles[page];
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-site-nav]')) {
+      const current = link.dataset.siteNav === page || (link.dataset.siteNav === 'analysis' && page === 'empty-analysis');
+      if (current) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    if (page !== 'openings') document.title = titles[page];
   };
 
   private focusPage() {

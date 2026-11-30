@@ -1,9 +1,6 @@
-.school-exit { display: none; }
-.school-open .school-exit {
-  display: inline-flex; align-items: center; min-height: 42px;
-  margin-inline: auto 16px; color: var(--accent);
-}
-.school-open .desk-menu, .school-open .desk-label { display: none; }
+
+
+.school-open .desk-menu { display: none; }
 .school-open .masthead { background: var(--surface); }
 .school-open .masthead-inner {
   display: flex; width: min(1180px, calc(100% - 48px)); min-height: 68px;
@@ -126,7 +123,7 @@
   .school-open main.shell, .school-open .masthead-inner { width: min(calc(100% - 28px), 660px); }
   .school-open .masthead-inner { gap: 4px; min-height: 58px; }
   .school-open .brand { width: min(37vw, 165px); }
-  .school-open .school-exit { margin-right: 5px; padding-inline: 6px; }
+
   .school-heading { flex-wrap: wrap; }
   .school-nav { gap: 16px; font-size: .92rem; }
   .school-nav a { min-height: 44px; }

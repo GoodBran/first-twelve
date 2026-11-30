@@ -28,7 +28,7 @@ import type {
 } from '../core/types.ts';
 import { lineUrl, readPracticeMove } from '../core/openingPractice.ts';
 import { openPlayOn } from '../core/playOn.ts';
-import { positionAt, replay } from '../core/gamePractice.ts';
+import { positionAt, replay } from '../core/position.ts';
 import { explainQuality, gradeMove, type MoveQuality } from '../core/moveQuality.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 import { reviewLine, type ReviewFrame } from '../core/reviewLine.ts';

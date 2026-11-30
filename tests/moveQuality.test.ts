@@ -1,7 +1,7 @@
 import { INITIAL_FEN } from 'chessops/fen';
 import { expect, it } from 'vitest';
 import { explainQuality, gradeMove, qualityFromLoss } from '../src/core/moveQuality.ts';
-import { replay } from '../src/core/gamePractice.ts';
+import { replay } from '../src/core/position.ts';
 import type { PositionEval } from '../src/core/types.ts';
 
 function evaluation(fen: string, scoreCp: number, pv: string[], alternative?: [string, number]): PositionEval {

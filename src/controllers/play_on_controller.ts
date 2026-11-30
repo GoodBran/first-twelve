@@ -8,7 +8,7 @@ import { makeFen } from 'chessops/fen';
 import { html, nothing, render } from 'lit-html';
 import { createRef, ref } from 'lit-html/directives/ref.js';
 import { AnalysisLine, type PlayOnSource } from '../core/playOn.ts';
-import { playerChance, positionAt, quickChallenges, replay, sameMove } from '../core/gamePractice.ts';
+import { playerChance, positionAt, replay, sameMove } from '../core/position.ts';
 import { describeMove, readPracticeMove } from '../core/openingPractice.ts';
 import { formatEvalCp } from '../core/weaknessScorer.ts';
 import type { PositionEval } from '../core/types.ts';
@@ -62,12 +62,10 @@ export default class extends Controller<HTMLElement> {
   };
   private enter(source: PlayOnSource) {
     if (!source.playerSide) {
-      // Older history entries have no player color. A course URL or a known
-      // challenge identifies it; older imported games must reopen from review.
+      // Older history entries have no player color. A course URL identifies it;
+      // older imported games must reopen from review.
       const [, section, side] = location.pathname.split('/');
-      const challenge = section === 'practice' && quickChallenges.find(item => item.source === source.title);
-      const playerSide = section === 'openings' && (side === 'black' || side === 'white') ? side
-        : challenge ? positionAt(challenge.fen).turn : undefined;
+      const playerSide = section === 'openings' && (side === 'black' || side === 'white') ? side : undefined;
       if (!playerSide) {
         history.replaceState({ ...history.state, playOn: null }, '');
         this.dismiss();

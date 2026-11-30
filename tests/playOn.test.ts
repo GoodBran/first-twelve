@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_FEN } from 'chessops/fen';
-import { challengeChoices, positionAt, quickChallenges, replay } from '../src/core/gamePractice.ts';
-import { readPracticeMove } from '../src/core/openingPractice.ts';
+import { replay } from '../src/core/position.ts';
 import { AnalysisLine } from '../src/core/playOn.ts';
 
 describe('playable analysis', () => {
@@ -51,7 +50,7 @@ describe('playable analysis', () => {
   });
 
   it('handles promotion, stalemate, checkmate and taking back the ending', () => {
-    const line = new AnalysisLine(quickChallenges[2].fen);
+    const line = new AnalysisLine('8/k1P5/2K5/8/8/8/8/8 w - - 0 1');
     expect(line.play('c8=Q')).toBe(true);
     expect(line.result).toMatch(/stalemate/);
     expect(line.play('Ka6')).toBe(false);
@@ -69,18 +68,5 @@ describe('playable analysis', () => {
     const nearDraw = new AnalysisLine('7k/8/8/8/8/8/4R3/K7 w - - 99 80');
     expect(nearDraw.play('Re3')).toBe(true);
     expect(nearDraw.result).toMatch(/fifty-move/);
-  });
-});
-
-describe('quick challenges', () => {
-  it('offers distinct legal choices without giving away checks and plays each solution to mate', () => {
-    for (const lesson of quickChallenges) {
-      const choices = challengeChoices(lesson);
-      expect(choices).toHaveLength(3);
-      expect(choices.every(choice => !/[+#]/.test(choice) && readPracticeMove(positionAt(lesson.fen), choice))).toBe(true);
-      const solution = replay(lesson.fen, lesson.betterLine);
-      expect(solution).toHaveLength(lesson.betterLine.length + 1);
-      expect(positionAt(solution.at(-1)!.fen).isCheckmate()).toBe(true);
-    }
   });
 });

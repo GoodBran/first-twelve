@@ -1,5 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
-import { html, render } from 'lit-html';
+import { html, nothing, render } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import type { AnalysisFilters, Color, TimeClass } from '../core/types.ts';
 import { store } from '../state/store.ts';
@@ -7,6 +7,9 @@ import { renderOpeningTree } from '../templates/openingTreeNode.ts';
 import { compactLayout } from './compact_disclosure_controller.ts';
 import { routeChange } from '../ui/router.ts';
 import { renderRankedFamily } from '../templates/practiceCard.ts';
+import { renderStudyNext } from '../templates/studyNext.ts';
+import { OpeningNotebook } from '../core/openingProgress.ts';
+import { buildLineIndex, recommendStudy, studyLinesFor } from '../core/studyPlan.ts';
 
 const ALL_TIME_CLASSES: Array<{ id: TimeClass; label: string }> = [
   { id: 'rapid', label: 'Rapid' },
@@ -31,6 +34,7 @@ export default class DashboardController extends Controller {
     'practiceCount',
     'practiceList',
     'treeContainer',
+    'studyNext',
   ];
 
   declare readonly workspaceTarget: HTMLElement;
@@ -46,11 +50,20 @@ export default class DashboardController extends Controller {
   declare readonly practiceCountTarget: HTMLElement;
   declare readonly practiceListTarget: HTMLElement;
   declare readonly treeContainerTarget: HTMLElement;
+  declare readonly studyNextTarget: HTMLElement;
 
   private returnButton?: HTMLButtonElement;
   private listScroll = 0;
   private revealedFamilyKey: string | null = null;
   private historySession = Math.random().toString(36);
+  private notebook = new OpeningNotebook();
+  private lineIndexes?: Record<Color, ReturnType<typeof buildLineIndex>>;
+  private loadingCourses?: Promise<void>;
+
+  // Study progress changes on the course pages, so refresh the cards whenever the report reopens.
+  private routed = () => {
+    if (location.pathname === '/analysis') this.renderStudyNext();
+  };
 
   private gamesChanged = () => {
     this.historySession = Math.random().toString(36);
@@ -78,6 +91,8 @@ export default class DashboardController extends Controller {
     store.addEventListener('games:changed', this.gamesChanged);
     window.addEventListener('popstate', this.restoreHistory);
     window.addEventListener(routeChange, this.restoreHistory);
+    window.addEventListener(routeChange, this.routed);
+    window.addEventListener('storage', this.routed);
     compactLayout.addEventListener('change', this.boundRender);
     store.addEventListener('filters:changed', this.boundRender);
     store.addEventListener('reports:updated', this.boundRender);
@@ -89,6 +104,8 @@ export default class DashboardController extends Controller {
     store.removeEventListener('games:changed', this.gamesChanged);
     window.removeEventListener('popstate', this.restoreHistory);
     window.removeEventListener(routeChange, this.restoreHistory);
+    window.removeEventListener(routeChange, this.routed);
+    window.removeEventListener('storage', this.routed);
     compactLayout.removeEventListener('change', this.boundRender);
     store.removeEventListener('filters:changed', this.boundRender);
     store.removeEventListener('reports:updated', this.boundRender);
@@ -135,7 +152,11 @@ export default class DashboardController extends Controller {
       this.workspaceTarget.dataset.mobileView = 'openings';
       this.returnButton = undefined;
     }
-    if (!hasGames) return;
+    if (!hasGames) {
+      this.studyNextTarget.hidden = true;
+      return;
+    }
+    this.renderStudyNext();
 
     // Color toggle button state + stats
     const whiteStats = store.getColorSummary('white');
@@ -217,6 +238,26 @@ export default class DashboardController extends Controller {
       renderOpeningTree(families, store.selectedVariationKey, this.inspect),
       this.treeContainerTarget,
     );
+  }
+
+  private renderStudyNext(): void {
+    if (!store.games.length) return;
+    if (!this.lineIndexes) {
+      // Courses load on demand so the report stays fast before anyone asks for study advice.
+      this.loadingCourses ??= import('../core/attackingCourses.ts').then(({ attackingCourses }) => {
+        this.lineIndexes = {
+          white: buildLineIndex(studyLinesFor(attackingCourses, 'white')),
+          black: buildLineIndex(studyLinesFor(attackingCourses, 'black')),
+        };
+        this.renderStudyNext();
+      }).catch(() => { this.loadingCourses = undefined; });
+      return;
+    }
+    const side = store.filters.color;
+    this.notebook.reload();
+    const picks = recommendStudy(store.reports, this.lineIndexes[side], id => this.notebook.get(side, id), Date.now());
+    this.studyNextTarget.hidden = !store.reports.length;
+    render(store.reports.length ? renderStudyNext(picks, side, store.analysisStatus === 'running') : nothing, this.studyNextTarget);
   }
 
   private inspect = (key: string, button: HTMLButtonElement): void => {

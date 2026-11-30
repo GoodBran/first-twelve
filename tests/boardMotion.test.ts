@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_FEN } from 'chessops/fen';
-import { replay } from '../src/core/gamePractice.ts';
+import { replay } from '../src/core/position.ts';
 import { isMoveTransition } from '../src/ui/boardMotion.ts';
 
 function frames(fen: string, moves: string[]) {
