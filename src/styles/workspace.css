@@ -9,7 +9,7 @@
 .analysis-heading, .analysis-controls, .coach-status, .turn-chip, .round-pips { display: flex; align-items: center; }
 .analysis-heading, .analysis-controls, .coach-status { justify-content: space-between; gap: 14px; }
 .analysis-heading { margin-bottom: 18px; }
-.analysis-heading h1, .analysis-coach h2, .round-finish h2 { font: 500 clamp(2rem, 3.6vw, 3rem)/1.06 var(--display); letter-spacing: -.035em; }
+.analysis-heading h1, .analysis-coach h2, .round-finish h2 { font: 700 clamp(1.6rem, 2.4vw, 2.2rem)/1.15 var(--sans); letter-spacing: -.025em; }
 .analysis-heading p { color: var(--muted); margin-top: 5px; }
 .analysis-mode { min-width: 150px; }
 .analysis-mode select { margin-top: 4px; }
@@ -18,10 +18,10 @@
 .analysis-board { position: relative; width: 100%; aspect-ratio: 1; border-radius: 5px; }
 .analysis-controls { margin-top: 9px; }
 .analysis-coach { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: clamp(18px, 2.4vw, 32px); display: grid; gap: 16px; align-content: start; }
-.analysis-coach h2 { font-size: 2rem; }
+.analysis-coach h2 { font-size: 1.5rem; }
 .analysis-coach p { line-height: 1.5; }
 .analysis-coach .btn { justify-self: start; }
-.coach-status, .round-counter, .turn-chip, .coach-hint small { font: 600 .78rem/1.4 var(--mono); }
+.coach-status, .round-counter, .turn-chip, .coach-hint small { font: 600 .8125rem/1.4 var(--sans); }
 .coach-status { border-bottom: 1px solid var(--line); padding-bottom: 10px; color: var(--accent); }
 .coach-hint { border-inline-start: 3px solid var(--accent); padding: 12px 16px; background: var(--active); border-radius: 4px; }
 .coach-hint h3, .analysis-history h3 { font-weight: 650; }
@@ -30,13 +30,13 @@
 .move-assessment { padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--wash); }
 .analysis-history { border-top: 1px solid var(--line); padding-top: 12px; }
 .decision-note + .btn { margin-top: 12px; }
-.round-counter { min-width: 9ch; color: #fff7e3; white-space: nowrap; flex: none; }
+.round-counter { min-width: 9ch; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
 .round-pips { gap: 4px; margin-top: 6px; }
-.round-pips i { flex: 1; height: 4px; background: #7986cb; border-radius: 5px; }
-.round-pips .done { background: #d2daff; }
-.round-pips .current { background: #ffc183; }
+.round-pips i { flex: 1; height: 4px; background: var(--line); border-radius: 5px; }
+.round-pips .done { background: var(--accent); }
+.round-pips .current { background: var(--pop); }
 .turn-chip { gap: 7px; color: var(--muted); }
-.turn-chip i { height: 12px; width: 12px; flex: none; border-radius: 50%; border: 1px solid #637365; }
+.turn-chip i { height: 12px; width: 12px; flex: none; border-radius: 50%; border: 1px solid var(--muted); }
 .turn-chip .white { background: #fffdf1; }
 .turn-chip .black { background: #292e43; }
 .candidate-moves { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -48,8 +48,8 @@
 .challenge-review summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 5px 0; font-size: .9rem; }
 .challenge-review > div { display: grid; gap: 10px; padding-top: 7px; }
 .round-finish { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 18px; padding: clamp(18px, 3vw, 40px); }
-.finish-score { justify-self: start; border-radius: 12px; padding: 14px 20px; color: #f1e4aa; background: #263bc3; font: 500 2.8rem/1 var(--display); }
-.finish-score small { font: 500 1.1rem var(--mono); color: #e9ecff; }
+.finish-score { justify-self: start; border-radius: var(--radius-lg); padding: 14px 20px; color: var(--accent); background: var(--active); font: 700 2.4rem/1 var(--sans); letter-spacing: -.02em; }
+.finish-score small { font: 600 1rem var(--sans); color: var(--muted); }
 .round-finish li { border-top: 1px solid var(--line); padding: 8px 0; }
 .round-finish li span { color: var(--accent); }
 .round-finish .btn { justify-self: start; }
@@ -81,7 +81,7 @@
   .practice-nav { flex: none; padding-block: 7px; }
   .practice-desk { flex: 1; width: min(1180px, 100%); min-height: 0; display: flex; flex-direction: column; padding: 14px 24px; }
   .practice-desk-heading { margin-bottom: 12px; }
-  .practice-desk-heading h1 { font-size: clamp(2rem, 3vw, 2.7rem); }
+  .practice-desk-heading h1 { font-size: clamp(1.75rem, 2.4vw, 2.25rem); }
   .practice-desk [data-game-practice-target='session'] { flex: 1; min-height: 0; container-type: size; }
   .practice-desk .practice-lesson { max-height: 100%; }
   .practice-desk .practice-layout { grid-template-columns: minmax(0, min(55%, calc(100cqh - 110px))) minmax(0, 1fr); align-items: start; padding: 14px; gap: 24px; }
@@ -100,19 +100,19 @@
   .compare-workspace { margin-top: 8px; width: min(100%, calc(200cqh - 190px)); }
   .opening-school { display: flex; flex-direction: column; padding: clamp(12px, 2vh, 24px) 0; }
   .opening-school > * { flex-shrink: 0; }
-  .opening-school h1 { font-size: clamp(2.4rem, 4vw, 3.4rem); }
+  .opening-school h1 { font-size: clamp(1.75rem, 2.4vw, 2.25rem); }
   .school-nav { margin-top: 8px; }
   .school-section-heading { margin: 14px 0 10px; }
   .school-catalog, .course-grid, .course-outline { flex-shrink: 1; min-height: 0; overflow-y: auto; }
   .course-grid { grid-template-columns: repeat(3, minmax(0,1fr)); align-content: start; gap: 12px; }
   .course-card { --diagram-size: clamp(60px, 6.2vw, 90px); }
   .course-entry { padding: clamp(12px, 1.2vw, 16px); gap: 12px; }
-  .course-card h3 { font-size: clamp(1.35rem, 2vw, 1.75rem); }
+  .course-card h3 { font-size: 1.0625rem; }
   .course-card p { font-size: .92rem; line-height: 1.35; margin: 4px 0; }
   .school-search { margin: 4px 0 12px; }
   .lesson-crumb { margin-bottom: 4px; }
   .lesson-heading { margin-bottom: 12px; }
-  .lesson-heading h1 { font-size: clamp(2rem, 3vw, 2.8rem); }
+  .lesson-heading h1 { font-size: clamp(1.75rem, 2.4vw, 2.25rem); }
   .lesson-grid, .analysis-layout { flex: 1; min-height: 0; container-type: size; }
   .lesson-grid, .analysis-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   .lesson-board-column, .analysis-board-column { width: min(100%, calc(100cqh - 54px)); justify-self: end; }

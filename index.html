@@ -23,7 +23,8 @@
     </style>
     <title>First Twelve · Practice from your games</title>
     <meta name="application-name" content="First Twelve" />
-    <meta name="theme-color" content="#131532" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141936" media="(prefers-color-scheme: dark)" />
     <link rel="preload" href="/fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
     <meta
       name="description"
@@ -162,23 +163,22 @@
       <p class="route-loading" role="status">Loading your study…</p>
       <div class="study-shell" data-navigation-target="desk" data-controller="dashboard">
       <div class="start-page" data-navigation-target="landing">
-        <section class="front-page" aria-labelledby="welcome-title">
-          <div class="tournament-poster">
-            <img class="poster-photo" src="/tournament-knight.webp" width="1260" height="840"
-              loading="lazy" fetchpriority="high" alt="An ivory knight stands over a fallen cobalt queen." />
-            <div class="poster-type"><p class="poster-kicker">Featured position</p>
-              <h1 id="welcome-title" tabindex="-1">Down a<br />queen.</h1>
-            </div>
-          </div>
-          <div class="match-ticket">
-            <div class="ticket-position"><b>5…Bxd1</b><p>Black took your queen.<br />White has mate in two.</p></div>
+        <section class="front-page home-hero" aria-labelledby="welcome-title">
+          <div class="hero-copy">
+            <p class="hero-eyebrow">Featured position</p>
+            <h1 id="welcome-title" tabindex="-1">Down a queen.</h1>
+            <p class="hero-lead">Black just took your queen with <b class="hero-move">5…Bxd1</b>. White has mate in two. Can you find it?</p>
             <a class="btn primary play-position" href="/training/queen-sacrifice">Play the position <span aria-hidden="true">→</span></a>
+            <nav class="home-paths" aria-label="More ways to train">
+              <a href="/practice" data-action="import#practiceWithMyGames">Practice with my games</a>
+              <a href="/openings">Learn an opening</a>
+              <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
+            </nav>
           </div>
-          <nav class="home-paths" aria-label="More ways to train">
-            <a href="/practice" data-action="import#practiceWithMyGames">Practice with my games</a>
-            <a href="/openings">Learn an opening</a>
-            <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
-          </nav>
+          <div class="hero-photo">
+            <img src="/tournament-knight.webp" width="1260" height="840" fetchpriority="high"
+              alt="An ivory knight stands over a fallen cobalt queen." />
+          </div>
         </section>
         <div hidden data-import-target="homeSlot">
             <section
