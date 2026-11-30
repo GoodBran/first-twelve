@@ -744,7 +744,6 @@ export default class extends Controller {
         <a class="lesson-repertoire" href=${this.shelfUrl('repertoire')}>My repertoire</a></div>
       <div class="school-heading lesson-heading"><div>
         <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
-        ${this.mixedIds.length ? nothing : this.linePager(p)}
       </div><div class="lesson-tools">${this.colors(p.line)}
         <button class="btn small" aria-pressed=${rec.saved} @click=${() => {
           this.notebook.update(this.side, p.line.id, entry => { entry.saved = !entry.saved; }); this.renderLesson(p);
@@ -759,7 +758,7 @@ export default class extends Controller {
               <button class="btn small" ?disabled=${ply === p.steps.length} aria-label="Next move" title="Next move" @click=${() => this.seek(ply + 1)}><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>` :
               html`<span>Playing as ${sideName(this.side)}</span><span>${p.playedTurns} / ${p.totalTurns} moves</span>`}
           </div></div>
-        <div class="lesson-panel">
+        <div class="lesson-side"><div class="lesson-panel">
           <div class="lesson-modes" role="group" aria-label="Learning mode">${(Object.keys(modes) as StudyMode[]).map(mode =>
             html`<button aria-pressed=${mode === this.mode} @click=${() => {
               if (mode !== this.mode) this.changeMode(mode);
@@ -770,6 +769,7 @@ export default class extends Controller {
           ${blind ? nothing : this.lineGames(p)}
           ${!this.notebook.persistent ? html`<p class="minor">Progress lasts for this visit. Browser storage is unavailable.</p>` : nothing}
         </div>
+        ${this.mixedIds.length ? nothing : this.linePager(p)}</div>
       </div>
       <a class="lesson-return text-button" href=${this.shelfUrl('repertoire')}>My repertoire</a>
     `, this.viewTarget);

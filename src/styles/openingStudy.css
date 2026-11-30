@@ -82,7 +82,9 @@
 .lesson-tools { flex-wrap: wrap; justify-content: flex-end; }
 .lesson-tools button[aria-pressed='true'] { color: var(--accent); background: var(--active); }
 .lesson-grid { display: grid; grid-template-columns: minmax(0, min(54%, max(360px, calc(100svh - 320px)))) minmax(0,1fr); gap: clamp(16px, 3vw, 42px); align-items: start; }
-.lesson-board-column, .lesson-panel { min-width: 0; }
+.lesson-board-column, .lesson-side, .lesson-panel { min-width: 0; }
+/* The panel and the line pager share the right column; the pager stays under the card. */
+.lesson-side { display: flex; flex-direction: column; gap: 10px; }
 .lesson-board { width: 100%; height: auto; aspect-ratio: 1; position: relative; border-radius: 4px; }
 .lesson-board-controls { padding-top: 10px; flex-wrap: wrap; }
 .lesson-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: clip; }
@@ -239,7 +241,7 @@
 .game-opening h3 { font-weight: 650; }
 .game-opening .lesson-actions { margin-top: 4px; }
 .lesson-games { display: grid; gap: 18px; margin-top: 18px; }
-.line-pager { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 12px; width: min(100%, 36rem); }
+.line-pager { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; }
 .line-pager a { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .line-pager a:hover { background: var(--active); border-color: var(--accent); }
 .line-pager a span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }

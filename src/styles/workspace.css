@@ -84,6 +84,8 @@
   .lesson-grid, .analysis-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
   .lesson-board-column, .analysis-board-column { width: min(100%, calc(100cqh - 54px)); justify-self: end; }
   .lesson-panel, .analysis-coach { max-height: 100cqh; overflow-y: auto; }
+  .lesson-side { max-height: 100cqh; min-height: 0; }
+  .lesson-side > .lesson-panel { flex: 0 1 auto; max-height: none; min-height: 0; }
   .lesson-content { padding: clamp(14px, 1.7vw, 24px); gap: 12px; }
   .play-on { display: flex; flex-direction: column; }
 }
