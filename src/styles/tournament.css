@@ -19,7 +19,7 @@ body:is(.desk-open, .school-open, .playing-on) .masthead {
   border-bottom: 1px solid var(--line);
 }
 body .masthead .masthead-inner {
-  width: min(100%, 1660px);
+  width: 100%;
   min-height: 58px;
   margin: auto;
   padding: 0 var(--page-gutter);
@@ -85,8 +85,6 @@ body .masthead .masthead-inner {
 button:focus-visible, a:focus-visible, summary:focus-visible { outline-offset: 2px; }
 
 .start-page { container-type: inline-size; }
-body:not(.school-open,.desk-open,.playing-on) main.shell { width: min(100%, 1660px); }
-body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 1660px); padding-inline: var(--page-gutter); }
 
 /* Home: copy on the page ground, the photograph framed beside it. */
 .home-hero {
@@ -154,6 +152,8 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   .start-page { max-height: 100%; overflow: auto; scrollbar-width: thin; }
 }
 @media (max-width: 790px) {
+  body:not(.school-open, .desk-open, .playing-on) main.shell { width: 100%; }
+  body:not(.school-open, .desk-open, .playing-on) .page-footer { width: 100%; padding-inline: var(--page-gutter); }
   body .masthead .masthead-inner { gap: 8px; min-height: 52px; padding-inline: 14px; }
   .masthead .appearance-tools { padding-left: 2px; gap: 1px; }
 
@@ -180,30 +180,13 @@ body:not(.school-open,.desk-open,.playing-on) .page-footer { width: min(100%, 16
   .site-nav { margin-inline-start: 6px; }
 }
 
-/* Desktop: every view spans the window and aligns to the masthead gutter.
-  Boards size from the viewport height; panels take the remaining width. */
 @media (min-width: 791px) {
-  :root body .masthead .masthead-inner,
-  :root body main.shell,
-  :root body .page-footer { width: 100%; }
-  :root body .page-footer { padding-inline: var(--page-gutter); }
-  /* Opening study adds its own gutter inside its scrolling view. */
-  :root body.playing-on main.shell { padding-inline: var(--page-gutter); }
-  body:not(.school-open, .playing-on) main > .school-message { margin: clamp(32px, 10vh, 96px) auto; }
+  .page-footer, .route-loading { padding-inline: var(--page-gutter); }
 
   /* Home */
   .start-page { height: 100%; }
   .home-hero { min-height: 100%; }
   .hero-photo { max-height: calc(100svh - 190px); }
 
-  /* Featured position: the board stage hugs the board, the coach takes the rest. */
-
-  /* Opening school: wider catalog, board and panel side by side from the left edge. */
-  .course-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
-  .lesson-grid, .analysis-layout {
-    grid-template-columns: minmax(0, max(320px, calc(100svh - 300px))) minmax(0, 1fr);
-    gap: clamp(20px, 2.4vw, 48px);
-  }
-  .lesson-board-column, .analysis-board-column { justify-self: start; }
   :is(.lesson-content, .coach-reading) p { max-width: 72ch; }
 }

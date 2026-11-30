@@ -102,7 +102,7 @@ button:disabled {
   background: var(--surface);
 }
 .shell {
-  width: min(1160px, calc(100% - clamp(40px, 9vw, 144px)));
+  width: 100%;
   margin-inline: auto;
 }
 .icon-defs {
@@ -676,6 +676,9 @@ cg-board square.oc.move-dest {
 }
 
 @media (max-width: 790px) {
+  .shell {
+    width: calc(100% - clamp(40px, 9vw, 144px));
+  }
   .landing {
     gap: 28px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
