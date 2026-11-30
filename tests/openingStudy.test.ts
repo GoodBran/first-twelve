@@ -247,6 +247,27 @@ describe('opening courses and continuations', () => {
 });
 
 describe('opening recall schedule', () => {
+  it('stores stars independently by course and playing color across visits', () => {
+    const items = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      get length() { return items.size; }, key: (i: number) => [...items.keys()][i],
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => items.set(key, value), removeItem: (key: string) => items.delete(key),
+    });
+    try {
+      const first = new OpeningNotebook();
+      first.setStarred('white', 'french-defense', true);
+      const second = new OpeningNotebook();
+      expect(second.isStarred('white', 'french-defense')).toBe(true);
+      expect(second.isStarred('black', 'french-defense')).toBe(false);
+      second.setStarred('black', 'french-defense', true);
+      second.setStarred('white', 'french-defense', false);
+      first.reload();
+      expect(first.isStarred('white', 'french-defense')).toBe(false);
+      expect(first.isStarred('black', 'french-defense')).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('keeps old Study bookmarks separate from played moves and preserves review history', () => {
     const key = progressPrefix + 'black/line';
     const history = { ...newProgress(), saved: true, studied: true, guided: true, cleanRuns: 3, due: 1234, interval: 2 };

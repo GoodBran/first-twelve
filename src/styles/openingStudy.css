@@ -223,9 +223,11 @@
 .resume-banner small { display: block; color: var(--muted); font-size: .72rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 .resume-banner b { font-weight: 650; }
 .course-filters, .school-search { margin-top: 20px; }
-.immortal-grid { margin-top: 20px; }
+.empty-stars { margin-top: 20px; }
+.course-footer { gap: 8px; flex-wrap: wrap; }
+.course-star[aria-pressed="true"] { background: var(--active); color: var(--accent); }
 
-/* Course page: summary and next step up top, study lines on the left, reference on the right. */
+/* Course overview and study lines. */
 .lesson-crumb span:last-child:not(:first-child) { color: var(--muted); }
 .course-hero { display: grid; grid-template-columns: clamp(112px, 11vw, 156px) minmax(0, 1fr) auto; align-items: start;
   gap: clamp(18px, 2.4vw, 32px); padding: 8px 0 26px; border-bottom: 1px solid var(--line); }
@@ -238,7 +240,7 @@
 .meter { width: min(200px, 40%); height: 6px; overflow: hidden; border-radius: 99px; background: var(--line); }
 .meter i { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--accent); }
 .course-hero .lesson-actions { margin-top: 18px; }
-.course-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; gap: clamp(20px, 3vw, 40px); padding-top: 26px; }
+.course-body { padding-top: 26px; }
 .course-lines { display: grid; gap: 28px; min-width: 0; }
 .line-group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .opening-school .line-group-heading h2 { font-size: 1.1rem; }
@@ -262,19 +264,6 @@
 .course-followups > summary:hover { background: var(--wash); }
 .course-followups > summary small { color: var(--muted); font-weight: 400; font-size: .85rem; white-space: nowrap; }
 .course-followups .line-list { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-.course-aside { display: grid; gap: 14px; min-width: 0; }
-.aside-panel, .course-aside .master-games { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.opening-school .aside-panel h2, .course-aside .master-games h3 { font-size: 1rem; font-weight: 700; }
-.key-list { display: grid; gap: 2px; margin: 10px 0 12px; padding: 0; list-style: none; }
-.key-list a { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 10px; padding: 8px; border-radius: 6px; font-size: .875rem; line-height: 1.45; }
-.key-list a:hover { background: var(--wash); }
-.key-list span { color: var(--muted); }
-.course-aside .master-games ol { border: 0; }
-.course-aside .master-games a { padding: 10px 0; }
-.course-aside .master-games .minor { display: none; }
-@media (max-width: 900px) {
-  .course-body { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 790px) {
   .course-hero { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; padding-bottom: 20px; }
   .course-hero .school-colors { grid-column: 1 / -1; grid-row: 1; justify-self: start; }

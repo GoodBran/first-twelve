@@ -7,7 +7,7 @@ Learn chess openings move by move, then let your own games tell you which ones t
 ## What you can do
 
 - **Learn openings.** Study 52 courses from either side. Use Guided mode to learn a line and Test mode to recall it, with reviews spaced out over days.
-- **Find what to study.** Fetch Chess.com archives or import PGN files. See which openings you face most and where you lose points. Each "Study next" card shows where you leave the course line and links straight to the line to learn.
+- **Find what to study.** Fetch Chess.com archives or import PGN files. See which openings you face most and where you lose points. My Openings lists variations you played at least three times as the selected color, most played first.
 - **Go past the book.** Replay master games and immortal games from each line, or continue any position against Stockfish.
 
 ## Run locally

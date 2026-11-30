@@ -20,6 +20,7 @@ export interface OpeningProgress {
 }
 
 export const progressPrefix = 'first-twelve.opening-study.v1:';
+export const courseStarPrefix = 'first-twelve.course-star.v1:';
 const intervals = [1, 3, 7, 14, 30];
 const day = 86_400_000;
 
@@ -52,6 +53,7 @@ function parseProgress(raw: string | null): OpeningProgress | undefined {
 
 export class OpeningNotebook {
   private entries = new Map<string, OpeningProgress>();
+  private stars = new Set<string>();
   persistent = true;
 
   constructor() { this.reload(); }
@@ -59,13 +61,30 @@ export class OpeningNotebook {
   reload() {
     try {
       const entries = new Map<string, OpeningProgress>();
+      const stars = new Set<string>();
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
+        if (key?.startsWith(courseStarPrefix) && localStorage.getItem(key) === '1') stars.add(key);
         if (!key?.startsWith(progressPrefix)) continue;
         const entry = parseProgress(localStorage.getItem(key));
         if (entry) entries.set(key, entry);
       }
       this.entries = entries;
+      this.stars = stars;
+    } catch { this.persistent = false; }
+  }
+
+  isStarred(side: Color, course: string) {
+    return this.stars.has(courseStarPrefix + side + '/' + course);
+  }
+
+  setStarred(side: Color, course: string, starred: boolean) {
+    const key = courseStarPrefix + side + '/' + course;
+    if (starred) this.stars.add(key);
+    else this.stars.delete(key);
+    try {
+      if (starred) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
     } catch { this.persistent = false; }
   }
 

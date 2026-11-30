@@ -64,14 +64,15 @@ export function summarizeOpening(gameAnalyses: GameOpeningAnalysis[]) {
   };
 }
 
-type RankedOpening = Pick<VariationReport, 'gameCount' | 'avgPeakDrop' | 'scoreRate' | 'priorityScore'>;
+type RankedOpening = Pick<VariationReport, 'opening' | 'gameCount' | 'avgPeakDrop' | 'scoreRate' | 'priorityScore'>;
 
 export function compareOpenings(a: RankedOpening, b: RankedOpening, sortBy: AnalysisFilters['sortBy']): number {
   switch (sortBy) {
     case 'evalDrop':
       return (b.avgPeakDrop ?? -1) - (a.avgPeakDrop ?? -1) || b.gameCount - a.gameCount;
     case 'games':
-      return b.gameCount - a.gameCount || b.priorityScore - a.priorityScore;
+      return b.gameCount - a.gameCount || a.opening.fullName.localeCompare(b.opening.fullName, 'en')
+        || a.opening.key.localeCompare(b.opening.key, 'en');
     case 'winRate':
       return a.scoreRate - b.scoreRate || b.gameCount - a.gameCount;
     case 'priority':

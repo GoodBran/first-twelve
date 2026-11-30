@@ -30,8 +30,7 @@ export interface ToastDetail {
 }
 
 function defaultFilters(): AnalysisFilters {
-  return { color: 'white', timeClasses: ['bullet', 'blitz', 'rapid', 'daily', 'other'],
-    minGames: 1, searchQuery: '', sortBy: 'priority' };
+  return { color: 'white', minGames: 3, searchQuery: '', sortBy: 'games' };
 }
 
 export class AppStore extends EventTarget {
@@ -253,13 +252,7 @@ export class AppStore extends EventTarget {
   }
 
   getFilteredPlayerGames(): ParsedGame[] {
-    const timeSet = new Set(this.filters.timeClasses);
-    return this.games.filter((g) => {
-      const color = getUserColor(g, this.playerName);
-      if (!color) return false;
-      if (timeSet.size > 0 && !timeSet.has(g.timeClass)) return false;
-      return true;
-    });
+    return this.games.filter(game => getUserColor(game, this.playerName) !== null);
   }
 
   async startAnalysis(): Promise<void> {
@@ -358,7 +351,6 @@ export class AppStore extends EventTarget {
   }
 
   getColorSummary(color: 'white' | 'black'): { count: number; wins: number; draws: number; losses: number } {
-    const timeSet = new Set(this.filters.timeClasses);
     let count = 0;
     let wins = 0;
     let draws = 0;
@@ -366,7 +358,6 @@ export class AppStore extends EventTarget {
     for (const g of this.games) {
       const c = getUserColor(g, this.playerName);
       if (c !== color) continue;
-      if (timeSet.size > 0 && !timeSet.has(g.timeClass)) continue;
       count++;
       if (g.result === '1/2-1/2' || g.result === '*') draws++;
       else if ((color === 'white' && g.result === '1-0') || (color === 'black' && g.result === '0-1')) wins++;

@@ -73,19 +73,20 @@ describe('Specific opening classification & transpositions', () => {
 });
 
 describe('Engine-backed weakness scoring & mistake clustering', () => {
-  it('ranks and filters openings, counting a family toward the minimum through all its lines', () => {
+  it('ranks exact openings by frequency and counts all time controls toward the minimum', () => {
     const records = [
       ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
       ['1-0', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
       ['0-1', '1. e4 e5 2. f4 Bc5 3. Nf3 d6'],
       ['0-1', '1. e4 e6 2. d4 d5 3. e5 c5'],
+      ['0-1', '1. e4 e5 2. f4 exf4 3. Nf3 d6'],
     ];
     const pgn = records.map(([result, moves], i) =>
-      `[White "Hero"][Black "Opponent${i}"][TimeControl "600"][Result "${result}"]\n${moves} ${result}`,
+      `[White "Hero"][Black "Opponent${i}"][TimeControl "${i === 4 ? '1/86400' : '600'}"][Result "${result}"]\n${moves} ${result}`,
     ).join('\n\n');
     const { games } = parseChessComPgn(pgn, ecoMap);
     const filters: AnalysisFilters = {
-      color: 'white', timeClasses: ['rapid'], minGames: 1, searchQuery: '', sortBy: 'games',
+      color: 'white', minGames: 1, searchQuery: '', sortBy: 'games',
     };
     const evals = new Map<string, PositionEval>();
     const reports = (patch: Partial<AnalysisFilters> = {}) =>
@@ -93,13 +94,13 @@ describe('Engine-backed weakness scoring & mistake clustering', () => {
 
     const [accepted] = reports();
     expect(accepted.opening.family).toBe("King's Gambit Accepted");
-    expect(accepted.gameCount).toBe(2);
+    expect(accepted.gameCount).toBe(3);
     expect(reports()).toHaveLength(3);
-    // The King's Gambit family has three games across two lines; the French has one.
-    expect(reports({ minGames: 3 }).map(r => r.opening.family).sort())
-      .toEqual(["King's Gambit Accepted", "King's Gambit Declined"]);
+    expect(reports().map(r => r.opening.family)).toEqual(["King's Gambit Accepted", "French Defense", "King's Gambit Declined"]);
+    expect(reports({ minGames: 3 })).toEqual([accepted]);
+    expect(reports({ minGames: 4 })).toEqual([]);
     expect(reports({ sortBy: 'winRate' })[0].scoreRate).toBe(0);
-    expect(reports({ searchQuery: 'Fischer' })[0].gameCount).toBe(2);
+    expect(reports({ searchQuery: 'Fischer' })[0].gameCount).toBe(3);
     expect(reports({ color: 'black' })).toEqual([]);
 
     // A partially analyzed opening already has a measured drop before its exit is evaluated.
@@ -173,7 +174,6 @@ describe('Engine-backed weakness scoring & mistake clustering', () => {
 
     const reports = buildVariationReports(parsed.games, 'Hero', evalMap, {
       color: 'white',
-      timeClasses: ['rapid'],
       minGames: 1,
       searchQuery: '',
       sortBy: 'priority',

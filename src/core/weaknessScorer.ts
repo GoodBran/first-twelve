@@ -2,7 +2,6 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
-import { openingFamily } from './openingClassifier.ts';
 import { compareOpenings, summarizeOpening } from './openingStats.ts';
 import type {
   AnalysisFilters,
@@ -297,14 +296,12 @@ export function buildVariationReports(
   filters: AnalysisFilters,
   maxPly = 24,
 ): VariationReport[] {
-  const timeSet = new Set(filters.timeClasses);
   const query = filters.searchQuery.trim().toLowerCase();
 
   const userColor = filters.color;
   const matchingGames: ParsedGame[] = [];
   for (const game of games) {
     if (getUserColor(game, playerName) !== userColor) continue;
-    if (timeSet.size > 0 && !timeSet.has(game.timeClass)) continue;
     if (
       query &&
       !game.opening.fullName.toLowerCase().includes(query) &&
@@ -315,13 +312,11 @@ export function buildVariationReports(
     matchingGames.push(game);
   }
 
-  // A family can meet the minimum through several individually rare lines.
-  const families = Map.groupBy(matchingGames, game => openingFamily(game.opening));
-  const eligibleGames = Array.from(families.values()).filter((games) => games.length >= filters.minGames).flat();
-  const grouped = Map.groupBy(eligibleGames, game => game.opening.key);
+  const grouped = Map.groupBy(matchingGames, game => game.opening.key);
   const reports: VariationReport[] = [];
 
   for (const varGames of grouped.values()) {
+    if (varGames.length < filters.minGames) continue;
     const opening = varGames[0].opening;
     const gameAnalyses = varGames.map((game) => analyzeGameOpening(game, userColor, evalMap, maxPly));
     const stats = summarizeOpening(gameAnalyses);

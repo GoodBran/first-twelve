@@ -25,6 +25,15 @@ const SAMPLE_PGN = `[Event "Live Chess"]
 
 1. e4 e5 2. f4 exf4 3. Nf3 Be7 4. Bc4 Bh4+ 5. g3 fxg3 6. hxg3 Bxg3+ 7. Ke2 d5 8. Nc3 dxe4 9. Nxe4 Qe7 10. Kd3 Bf5 11. Qe2 Nc6 0-1
 
+[Event "Practice sample"]
+[Date "2026.10.28"]
+[White "DemoPlayer"]
+[Black "OpponentJ"]
+[Result "1/2-1/2"]
+[TimeControl "1/86400"]
+
+1. e4 e5 2. f4 exf4 3. Nf3 Be7 4. Bc4 Bh4+ 5. g3 fxg3 6. hxg3 Bxg3+ 7. Kf1 d6 8. d4 Nf6 1/2-1/2
+
 [Event "Live Chess"]
 [Site "Chess.com"]
 [Date "2026.10.15"]

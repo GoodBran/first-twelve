@@ -9,19 +9,19 @@ import type { Config } from '@lichess-org/chessground/config';
 import { makeSan } from 'chessops/san';
 import { chessgroundDests } from 'chessops/compat';
 import type { Board } from 'chessops/board';
-import { makeFen, parseFen } from 'chessops/fen';
+import { makeFen } from 'chessops/fen';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
 import { createRef, ref } from 'lit-html/directives/ref.js';
-import { bookBranches, buildLibrary, findLines, readPracticeMove, LinePractice, lineId, lineUrl, type BookLine } from '../core/openingPractice.ts';
+import { bookBranches, buildLibrary, readPracticeMove, LinePractice, lineId, lineUrl, type BookLine } from '../core/openingPractice.ts';
 import type { OpeningChapter } from '../core/openingCourses.ts';
 import type { AttackingCourse } from '../core/attackingCourses.ts';
 import { courseStudyLines, mixedReplyIds, preparedReplies, type CourseStudyLine } from '../core/courseStudy.ts';
 import { prepareOpponentReply } from '../core/opponentReplies.ts';
 import { findCourses, indexCourses } from '../core/courseSearch.ts';
 import { openPlayOn } from '../core/playOn.ts';
-import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type OpeningProgress, type StudyMode } from '../core/openingProgress.ts';
+import { finishDrill, OpeningNotebook, courseStarPrefix, progressPrefix, reviewLabel, type OpeningProgress, type StudyMode } from '../core/openingProgress.ts';
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
@@ -30,12 +30,10 @@ import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 import { lineGames, loadMasterGameMoves, loadMasterGames, type LineGame, type MasterGameData } from '../core/masterGames.ts';
 import { gamePositions, immortalGames, immortalOpenings, type ImmortalGame } from '../core/immortalGames.ts';
 
-type Shelf = 'courses' | 'library' | 'immortal' | 'repertoire';
-const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', immortal: 'Immortal games', repertoire: 'My repertoire' };
 const modes: Record<StudyMode, string> = { guided: 'Guided', recall: 'Test' };
 const sideName = (color: Color) => color === 'white' ? 'White' : 'Black';
 const moveLabel = (ply: number, san: string) => Math.floor(ply / 2) + 1 + (ply % 2 ? '… ' : '. ') + san;
-const PAGE = 16;
+const coursesUrl = (side: Color, all = false) => '/openings/' + side + '/courses' + (all ? '/all' : '');
 const courseSlug = (course: AttackingCourse) => course.name.normalize('NFD').replace(/\p{M}|['’]/gu, '').toLowerCase().replaceAll(' ', '-');
 const courseUrl = (course: AttackingCourse, side: Color) => '/openings/' + side + '/courses/' + courseSlug(course);
 const immortalUrl = (game: ImmortalGame, side: Color) => '/openings/' + side + '/immortal/' + game.slug;
@@ -69,12 +67,6 @@ interface GameView {
   source: { label: string; url: string };
 }
 
-const shelfIntro: Record<Shelf, string> = {
-  courses: 'Learn a main line, then practice what to play when your opponent changes course.',
-  library: 'Every named opening line. Read the ideas, then play it from memory.',
-  immortal: 'The most celebrated games in chess history, traced back to their openings.',
-  repertoire: 'Lines you saved or finished. Review each one when it comes due.',
-};
 const statusTone = (entry?: OpeningProgress) => entry?.cleanRuns ? 'recalled' : entry ? 'started' : 'new';
 const lineStatus = (entry?: OpeningProgress) => entry?.cleanRuns ? 'Recalled' : entry?.guided ? 'Guided run complete' :
   entry?.studied ? 'Studied' : entry ? 'In progress' : 'New';
@@ -101,9 +93,8 @@ export default class extends Controller {
   private practice?: LinePractice;
   private course?: AttackingCourse;
   private side: Color = 'white';
-  private shelf: Shelf = 'courses';
+  private allCourses = false;
   private query = '';
-  private page = 0;
   private mode: StudyMode = 'guided';
   private mixedIds: string[] = [];
   private assisted = new Set<number>();
@@ -162,11 +153,11 @@ export default class extends Controller {
   };
 
   private storageChanged = (event: StorageEvent) => {
-    if (event.key && !event.key.startsWith(progressPrefix)) return;
+    if (event.key && !event.key.startsWith(progressPrefix) && !event.key.startsWith(courseStarPrefix)) return;
     this.notebook.reload();
-    if (!this.viewTarget.hidden && this.library.length && !this.practice) {
+    if (!this.viewTarget.hidden && this.library.length && !this.practice && !this.game) {
       if (this.course) this.renderCourse(this.course);
-      else this.renderShelf();
+      else this.renderCourseIndex();
     }
   };
 
@@ -186,7 +177,7 @@ export default class extends Controller {
     window.scrollTo(0, 0);
     this.side = color === 'black' ? 'black' : 'white';
     if (!this.library.length) {
-      render(html`<p class="school-message" role="status">Loading the opening library…</p>`, this.viewTarget);
+      render(html`<p class="school-message" role="status">Loading courses…</p>`, this.viewTarget);
       try {
         this.loading ??= Promise.all([store.ensureEcoMap(), import('../core/attackingCourses.ts'), import('../core/openingCourses.ts'), loadMasterGames()])
           .then(([map, { attackingCourses, attackingLines }, { referenceCourses, modelGameLines }, masterGames]) => {
@@ -208,16 +199,15 @@ export default class extends Controller {
           }).finally(() => { this.loading = undefined; });
         await this.loading;
       } catch {
-        if (version === this.routeVersion) render(html`<div class="school-message"><h1>Opening library unavailable</h1>
+        if (version === this.routeVersion) render(html`<div class="school-message"><h1>Courses unavailable</h1>
           <button class="btn" @click=${this.route}>Try again</button></div>`, this.viewTarget);
         return;
       }
     }
     if (version !== this.routeVersion) return;
-    if (!section || Object.hasOwn(shelves, section)) {
-      if (this.shelf !== section) this.query = '';
-      this.shelf = (section || 'courses') as Shelf;
-      this.page = 0;
+    if (!section || ['courses', 'repertoire', 'library', 'immortal'].includes(section)) {
+      this.query = this.firstMove = '';
+      this.allCourses = section === 'courses' && action === 'all';
       this.course = section === 'courses' && action ? this.courseIndex.find(({ course }) => courseSlug(course) === action)?.course : undefined;
       if (this.course && branchPly === 'play') {
         replaceRoute(lineUrl(this.course.chapter.pgn, this.side));
@@ -226,13 +216,16 @@ export default class extends Controller {
       const immortal = section === 'immortal' && action ? immortalGames.find(game => game.slug === action) : undefined;
       if (this.course) this.renderCourse(this.course);
       else if (immortal) this.openImmortal(immortal);
-      else this.renderShelf();
+      else {
+        if (section && section !== 'courses') replaceRoute(coursesUrl(this.side));
+        this.renderCourseIndex();
+      }
     } else {
       let line: BookLine | undefined;
       try { line = this.byId.get(decodeURIComponent(section)); } catch { /* Malformed bookmark. */ }
       if (!line || line.plies < (this.side === 'black' ? 2 : 1)) {
         render(html`<div class="school-message"><h1 tabindex="-1">Line unavailable</h1>
-          <a class="btn" href=${this.shelfUrl('library')}>Browse the opening library</a></div>`, this.viewTarget);
+          <a class="btn" href=${coursesUrl(this.side)}>Browse courses</a></div>`, this.viewTarget);
       } else {
         const lesson = this.lessons.get(line.id);
         if (lesson?.line.learner && lesson.line.learner !== this.side && line.source === 'course') {
@@ -279,27 +272,11 @@ export default class extends Controller {
     this.viewTarget.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   };
 
-  private shelfUrl(shelf: Shelf, color = this.side) {
-    return '/openings/' + color + '/' + shelf;
-  }
-
-  private get savedLines() {
-    return this.library.filter(line => this.notebook.get(this.side, line.id)?.saved);
-  }
-
-  private get dueLines() {
-    const now = Date.now();
-    return this.savedLines.filter(line => {
-      const due = this.notebook.get(this.side, line.id)!.due;
-      return due > 0 && due <= now;
-    }).sort((a, b) => this.notebook.get(this.side, a.id)!.due - this.notebook.get(this.side, b.id)!.due);
-  }
-
   private colors(line?: BookLine) {
-    return html`<div class="school-colors" role="group" aria-label="Repertoire color">
+    return html`<div class="school-colors" role="group" aria-label="Playing color">
       ${(['white', 'black'] as const).filter(side => side === 'white' || !line || line.plies > 1).map(side => html`
         <a aria-current=${side === this.side ? 'true' : 'false'} href=${line && (!this.lesson?.learner || side === this.side)
-          ? lineUrl(line.pgn, side) : this.course ? courseUrl(this.course, side) : this.shelfUrl(this.shelf, side)}>
+          ? lineUrl(line.pgn, side) : this.course ? courseUrl(this.course, side) : coursesUrl(side, this.allCourses)}>
           <i class=${side + '-stone'}></i>${sideName(side)}</a>`)}
     </div>`;
   }
@@ -324,12 +301,11 @@ export default class extends Controller {
     const next = this.nextCourseLine(course);
     const started = next && this.notebook.get(this.side, lineId(next.pgn));
     const recalled = lines.filter(line => this.notebook.get(this.side, lineId(line.pgn))?.cleanRuns).length;
-    const p = new LinePractice(this.byId.get(lineId(chapter.pgn))!, this.side, chapter.startPly);
     const action = !next ? 'Review the main line' : started ? 'Continue: ' + next.title : next.opponentMove ? 'Start: ' + next.title : 'Start the main line';
     const group = (heading: string, note: string, items: CourseStudyLine[]) => items.length ? html`<section class="line-group">
       <div class="line-group-heading"><h2>${heading}</h2><p>${note}</p></div>${this.lineRows(items)}</section>` : nothing;
     document.title = course.name + ' · Courses';
-    render(html`<div class="lesson-crumb"><a href=${this.shelfUrl('courses')}>Courses</a><span>/</span><span>${course.name}</span></div>
+    render(html`<div class="lesson-crumb"><a href=${coursesUrl(this.side)}>Courses</a><span>/</span><span>${course.name}</span></div>
       <header class="course-hero">
         ${this.diagram(course)}
         <div class="course-hero-text">
@@ -341,6 +317,7 @@ export default class extends Controller {
           <div class="lesson-actions">
             <a class="btn primary" href=${next ? lineUrl(next.pgn, this.side) : link + '/test'}>${action}</a>
             <button class="btn" @click=${() => this.startMixedReplies(course)}>Test 3 mixed replies</button>
+            ${this.starButton(course)}
           </div>
         </div>
         ${this.colors()}
@@ -356,14 +333,6 @@ export default class extends Controller {
               <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
               ${this.lineRows(replies)}</details>`)}</section>` : nothing}
         </div>
-        <aside class="course-aside">
-          <section class="aside-panel"><h2>Key positions</h2>
-            <ol class="key-list">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
-              <b class="san">${moveLabel(ply - 1, p.steps[ply - 1].san)}</b><span>${note}</span></a></li>`)}</ol>
-            <a class="text-button" href=${link + '/replies'}>Explore other opponent replies</a></section>
-          ${this.masterGameList(this.gamesFor(chapter), chapter.pgn, 'Master games')}
-          ${this.immortalList(game => this.immortalLinks.get(game.slug)?.course === course, 'Immortal games')}
-        </aside>
       </div>`, this.viewTarget);
   }
 
@@ -383,30 +352,20 @@ export default class extends Controller {
     return { lines, core, earlier, later, further, order: [course.chapter, ...earlier, ...later, ...[...further.values()].flat()] };
   }
 
-  /** The lines before and after this one, in course order or in the library's order. */
-  private linePager(p: LinePractice) {
-    let lines: { pgn: string; name: string }[];
-    let index: number;
-    let label: string;
-    if (this.course && this.lesson) {
-      const order = this.courseOutline(this.course).order;
-      index = order.indexOf(this.lesson);
-      lines = order.map(line => ({ pgn: line.pgn, name: line.title }));
-      label = this.course.name + ' lines';
-    } else {
-      lines = findLines(this.catalogLines, '', this.side, true);
-      index = lines.findIndex(line => line === p.line);
-      label = 'Opening library';
-    }
+  private linePager() {
+    if (!this.course || !this.lesson) return nothing;
+    const lines = this.courseOutline(this.course).order;
+    const index = lines.indexOf(this.lesson);
+    const label = this.course.name + ' lines';
     if (index < 0 || lines.length < 2) return nothing;
     const previous = lines[index - 1];
     const next = lines[index + 1];
     return html`<nav class="line-pager" aria-label=${label}>
-      <span class="line-pager-count">${this.course ? 'Line ' : ''}${(index + 1).toLocaleString()} of ${lines.length.toLocaleString()}</span>
-      ${previous ? html`<a class="line-pager-prev" href=${lineUrl(previous.pgn, this.side)} title=${previous.name}
-        aria-label=${'Previous line: ' + previous.name}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></a>` : nothing}
-      ${next ? html`<a class="line-pager-next" href=${lineUrl(next.pgn, this.side)} title=${next.name}>
-        <span><small>Next line</small><b>${next.name}</b></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>` : nothing}
+      <span class="line-pager-count">Line ${(index + 1).toLocaleString()} of ${lines.length.toLocaleString()}</span>
+      ${previous ? html`<a class="line-pager-prev" href=${lineUrl(previous.pgn, this.side)} title=${previous.title}
+        aria-label=${'Previous line: ' + previous.title}><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></a>` : nothing}
+      ${next ? html`<a class="line-pager-next" href=${lineUrl(next.pgn, this.side)} title=${next.title}>
+        <span><small>Next line</small><b>${next.title}</b></span><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>` : nothing}
     </nav>`;
   }
 
@@ -443,36 +402,57 @@ export default class extends Controller {
     return turns + (turns === 1 ? ' move' : ' moves');
   }
 
-  private renderShelf() {
-    const saved = this.savedLines;
-    const due = this.dueLines;
-    const recent = this.library.filter(line => this.notebook.get(this.side, line.id))
-      .sort((a, b) => this.notebook.get(this.side, b.id)!.updated - this.notebook.get(this.side, a.id)!.updated)[0];
-    document.title = shelves[this.shelf] + ' · First Twelve';
-    const resume = this.shelf === 'courses' && (due.length || recent) ? html`<div class="resume-banner">
-      <div><small>${due.length ? 'Reviews due' : 'Pick up where you left off'}</small>
-        <b>${due.length ? due.length + ' ' + (due.length === 1 ? 'line is' : 'lines are') + ' ready for a test' : recent!.name}</b></div>
-      <a class="btn primary small" href=${due.length ? lineUrl(due[0].pgn, this.side) + '/test' : lineUrl(recent!.pgn, this.side)}>${due.length ? 'Start review' : 'Continue'}</a></div>` : nothing;
+  private renderCourseIndex() {
+    const starred = this.courseIndex.filter(({ course }) => this.notebook.isStarred(this.side, courseSlug(course)));
+    const index = this.allCourses ? this.courseIndex : starred;
+    const recent = this.library.filter(line => {
+      const lesson = this.lessons.get(line.id);
+      return lesson && (!lesson.line.learner || lesson.line.learner === this.side) && this.notebook.get(this.side, line.id)
+        && (this.allCourses || this.notebook.isStarred(this.side, courseSlug(lesson.course)));
+    }).sort((a, b) => this.notebook.get(this.side, b.id)!.updated - this.notebook.get(this.side, a.id)!.updated);
+    const now = Date.now();
+    const dueAt = (line: BookLine) => this.notebook.get(this.side, line.id)!.due;
+    const due = recent.filter(line => dueAt(line) > 0 && dueAt(line) <= now).sort((a, b) => dueAt(a) - dueAt(b));
+    const next = due[0] ?? recent[0];
+    document.title = 'Courses · First Twelve';
+    const resume = next ? html`<div class="resume-banner"><div><small>${due.length ? 'Reviews due' : 'Pick up where you left off'}</small>
+      <b>${next.name}</b></div><a class="btn primary small" href=${lineUrl(next.pgn, this.side) + (due.length ? '/test' : '')}>
+      ${due.length ? 'Start review' : 'Continue'}</a></div>` : nothing;
     render(html`<div class="school-heading">
-      <div><h1 tabindex="-1">${shelves[this.shelf]}</h1><p>${shelfIntro[this.shelf]}</p></div>
-      ${this.shelf === 'immortal' ? nothing : this.colors()}
+      <h1 tabindex="-1">Courses</h1>${this.colors()}
     </div>
-    <nav class="school-nav" aria-label="Opening study sections">${(Object.keys(shelves) as Shelf[]).map(key =>
-      html`<a href=${this.shelfUrl(key)} aria-current=${this.shelf === key ? 'page' : 'false'}>${shelves[key]}${key === 'repertoire' && saved.length ? html` <span>${saved.length}</span>` : nothing}</a>`)}
+    <nav class="school-nav" aria-label="Course filter">
+      <a href=${coursesUrl(this.side)} aria-current=${!this.allCourses ? 'page' : 'false'}>Starred <span>${starred.length}</span></a>
+      <a href=${coursesUrl(this.side, true)} aria-current=${this.allCourses ? 'page' : 'false'}>All courses</a>
     </nav>
     ${!this.notebook.persistent ? html`<p class="school-note" role="status">Browser storage is unavailable. Progress lasts for this visit.</p>` : nothing}
     ${resume}
-    ${this.shelf === 'courses' ? this.renderCourses() : this.shelf === 'immortal' ? this.renderImmortalShelf() : this.renderCatalog(saved, due)}
+    ${index.length ? this.renderCourses(index) : html`<div class="school-message empty-stars"><h2>No starred courses for ${sideName(this.side)} yet</h2>
+      <p>Star a course to keep it here.</p><a class="btn primary" href=${coursesUrl(this.side, true)}>Browse all courses</a></div>`}
     `, this.viewTarget);
   }
 
-  private renderCourses() {
-    const matches = findCourses(this.courseIndex, this.query, this.firstMove, this.side);
+  private starButton(course: AttackingCourse) {
+    const slug = courseSlug(course);
+    const starred = this.notebook.isStarred(this.side, slug);
+    return html`<button class="btn small course-star" aria-label=${'Star ' + course.name + ' for ' + sideName(this.side)}
+      aria-pressed=${starred} @click=${() => {
+        this.notebook.setStarred(this.side, slug, !starred);
+        if (this.course) this.renderCourse(course);
+        else {
+          this.renderCourseIndex();
+          if (starred && !this.allCourses) this.viewTarget.querySelector<HTMLElement>('.course-star, .empty-stars a, .school-message button')?.focus();
+        }
+      }}><span aria-hidden="true">${starred ? '★' : '☆'}</span> ${starred ? 'Starred' : 'Star'}</button>`;
+  }
+
+  private renderCourses(index: ReturnType<typeof indexCourses>) {
+    const matches = findCourses(index, this.query, this.firstMove, this.side);
     return html`<div class="course-filters">
       <label>Find a course<input type="search" placeholder="Course, variation, or ECO code" .value=${live(this.query)}
-        @input=${(event: Event) => { this.query = (event.currentTarget as HTMLInputElement).value; this.renderShelf(); }}></label>
+        @input=${(event: Event) => { this.query = (event.currentTarget as HTMLInputElement).value; this.renderCourseIndex(); }}></label>
       <label>First move<select @change=${(event: Event) => {
-        this.firstMove = (event.currentTarget as HTMLSelectElement).value; this.renderShelf();
+        this.firstMove = (event.currentTarget as HTMLSelectElement).value; this.renderCourseIndex();
       }}><option value="" .selected=${!this.firstMove}>All first moves</option>${this.firstMoves.map(san =>
         html`<option value=${san} .selected=${san === this.firstMove}>1. ${san}</option>`)}</select></label>
       <span role="status">${matches.length} ${matches.length === 1 ? 'course' : 'courses'}</span>
@@ -485,54 +465,10 @@ export default class extends Controller {
             ${this.diagram(course)}<div><h3>${course.name}</h3><p>${course.chapter.title}</p></div></a>
           <div class="course-footer"><a href=${lineUrl(lesson?.pgn ?? course.chapter.pgn, this.side)}
             aria-label=${lesson ? 'Practice ' + lesson.title : course.name + ' main line'}>${lesson ? 'Practice ' + lesson.title : 'Main line'}</a>
-            <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small></div></article>`;
+            <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small>${this.starButton(course)}</div></article>`;
       })}</div>` : html`<div class="school-message"><h3>No matching courses</h3>
-        <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderShelf();
+        <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderCourseIndex();
           this.viewTarget.querySelector<HTMLInputElement>('.course-filters input')?.focus(); }}>Clear filters</button></div>`}`;
-  }
-
-  private renderCatalog(saved: BookLine[], due: BookLine[]) {
-    const repertoire = this.shelf === 'repertoire';
-    const catalog = repertoire ? saved : this.catalogLines;
-    const matches = findLines(catalog, this.query, this.side, true);
-    this.page = Math.max(0, Math.min(this.page, Math.ceil(matches.length / PAGE) - 1));
-    const start = this.page * PAGE;
-    return html`${repertoire && due.length ? html`<div class="resume-banner"><div><small>Reviews due</small>
-        <b>${due.length} ${due.length === 1 ? 'line is' : 'lines are'} ready for a test</b></div>
-        <a class="btn primary small" href=${lineUrl(due[0].pgn, this.side) + '/test'}>Start review</a></div>` : nothing}
-      ${repertoire && !saved.length ? html`<div class="school-message"><h3>Your repertoire is empty</h3>
-        <p>Save a line while studying it, or complete a guided run to add it here.</p>
-        <a class="btn" href=${this.shelfUrl('courses')}>Choose a course</a></div>` :
-      html`<div class="school-search"><label>Find an opening<input type="search" placeholder="Opening name or ECO code"
-        .value=${live(this.query)} @input=${(e: Event) => {
-          this.query = (e.currentTarget as HTMLInputElement).value; this.page = 0; this.renderShelf();
-        }}></label>
-        <span role="status">${matches.length.toLocaleString()} ${matches.length === 1 ? 'line' : 'lines'}</span></div>
-        <ul class="school-catalog">${matches.slice(start, start + PAGE).map(line => {
-          const rec = this.notebook.get(this.side, line.id);
-          return html`<li><a href=${lineUrl(line.pgn, this.side)}><span class="book-code">${line.eco}</span>
-            <span><strong>${line.name}</strong><small>${line.pgn}</small></span>
-            <span class="catalog-status">${repertoire ? reviewLabel(rec) : this.turnsToRecall(line)}</span></a></li>`;
-        })}</ul>
-        ${!matches.length ? html`<p class="school-message">No lines match this search.</p>` : nothing}
-        ${matches.length > PAGE ? html`<div class="school-paging">
-          <button class="btn small" ?disabled=${!this.page} @click=${() => this.pageBy(-1)}>Previous</button>
-          <span>Page ${this.page + 1} of ${Math.ceil(matches.length / PAGE)}</span>
-          <button class="btn small" ?disabled=${start + PAGE >= matches.length} @click=${() => this.pageBy(1)}>Next</button></div>` : nothing}`}`;
-  }
-
-  /** Library lines this side can study: course lines written for the other side open from their course instead. */
-  private get catalogLines() {
-    return this.library.filter(line => {
-      const learner = this.lessons.get(line.id)?.line.learner;
-      return line.source !== 'course' || !learner || learner === this.side;
-    });
-  }
-
-  private pageBy(delta: number) {
-    this.page += delta;
-    this.renderShelf();
-    this.viewTarget.querySelector('.school-search')?.scrollIntoView({ block: 'start' });
   }
 
   private checkpoint(finished = false) {
@@ -770,20 +706,16 @@ export default class extends Controller {
     const ply = this.notePly ?? p.ply;
     const notes = this.notePly !== undefined;
     const bookGrade = p.line.source === 'book' || store.ecoMap?.[makeFen(p.positionAt(ply).toSetup(), { epd: true })] ? 'book' : undefined;
-    const rec = this.notebook.get(this.side, p.line.id)!;
     const blind = this.mode === 'recall' && !!p.next;
     const title = blind ? (this.course?.name ?? p.line.eco) + ' recall test' : chapter?.title ?? p.line.name;
     document.title = title + ' · Opening study';
     render(html`
-      <div class="lesson-crumb"><a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>${this.course ? 'Courses' : 'Opening library'}</a>
+      <div class="lesson-crumb"><a href=${coursesUrl(this.side)}>Courses</a>
         <span>/</span>${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a>` : html`<span>${p.line.eco}</span>`}
-        <a class="lesson-repertoire" href=${this.shelfUrl('repertoire')}>My repertoire</a></div>
+      </div>
       <div class="school-heading lesson-heading"><div>
-        <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · ${sideName(this.side)} repertoire · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
-      </div><div class="lesson-tools">${this.colors(p.line)}
-        <button class="btn small" aria-pressed=${rec.saved} @click=${() => {
-          this.notebook.update(this.side, p.line.id, entry => { entry.saved = !entry.saved; }); this.renderLesson(p);
-        }}>${rec.saved ? 'Saved to repertoire' : 'Save to repertoire'}</button></div></div>
+        <h1 tabindex="-1">${title}</h1><p>${this.lesson && !blind ? lineTrigger(this.lesson) : p.line.eco} · Playing as ${sideName(this.side)} · ${p.totalTurns} ${p.totalTurns === 1 ? 'move' : 'moves'} to recall</p>
+      </div><div class="lesson-tools">${this.colors(p.line)}</div></div>
       <div class="lesson-grid">
         <div class="lesson-board-column"><div class="lesson-board"><div class="board-mount" ${ref(this.boardMount)} role="group"
           aria-label=${sideName(this.side) + ' opening board'} @pointerdown=${() => this.board?.state.dom.bounds.clear()}></div>
@@ -805,9 +737,8 @@ export default class extends Controller {
           ${blind ? nothing : this.lineGames(p)}
           ${!this.notebook.persistent ? html`<p class="minor">Progress lasts for this visit. Browser storage is unavailable.</p>` : nothing}
         </div>
-        ${this.mixedIds.length ? nothing : this.linePager(p)}</div>
+        ${this.mixedIds.length ? nothing : this.linePager()}</div>
       </div>
-      <a class="lesson-return text-button" href=${this.shelfUrl('repertoire')}>My repertoire</a>
     `, this.viewTarget);
     this.revealCurrentMove();
   }
@@ -921,20 +852,6 @@ export default class extends Controller {
       </a></li>`)}</ol></section>`;
   }
 
-  private renderImmortalShelf() {
-    return html`<div class="course-grid immortal-grid">${immortalGames.map(game => {
-        const positions = gamePositions(game.pgn);
-        const board = parseFen(positions[game.moments[0]?.ply ?? positions.length - 1].fen).unwrap().board;
-        const link = this.immortalLinks.get(game.slug);
-        const opening = this.ecoName(game);
-        return html`<article class="course-card">
-          <a class="course-entry" href=${immortalUrl(game, this.side)}>${this.boardDiagram(board, winner(game))}
-            <div><h3>${game.title}</h3><p>${game.white} – ${game.black}</p><p class="immortal-event">${game.event}, ${game.year} · ${game.result}</p></div></a>
-          <div class="course-footer">${link ? html`<a href=${courseUrl(link.course, this.side)}>${link.course.name} course</a>` : html`<small>${opening}</small>`}
-            <small>${Math.ceil((positions.length - 1) / 2)} moves</small></div></article>`;
-      })}</div>`;
-  }
-
   private openImmortal(game: ImmortalGame) {
     const link = this.immortalLinks.get(game.slug);
     const opening = this.ecoName(game);
@@ -949,7 +866,9 @@ export default class extends Controller {
       // Notes open with their move, e.g. "18. Bd6 …", which the viewer already shows as the heading.
       moments: game.moments.map(({ ply, note }) => ({ ply, note: note.replace(/^\S+\s+\S+\s*/, '') })),
       momentsHeading: 'Famous moments',
-      crumbs: html`<a href=${this.shelfUrl('immortal')}>Immortal games</a>`,
+      crumbs: html`<a href=${coursesUrl(this.side)}>Courses</a>${link ? html`<span>/</span>
+        <a href=${courseUrl(link.course, this.side)}>${link.course.name}</a><span>/</span>
+        <a href=${lineUrl(link.line.pgn, link.line.learner ?? this.side)}>${link.line.title}</a>` : nothing}`,
       opening: () => html`${opening ? html`<p>${opening}</p>` : nothing}
         ${link ? html`<p>${this.sharedLine(game)} in the ${link.course.name} course.</p>
           <div class="lesson-actions"><a class="btn small" href=${link.line.learner && link.line.learner !== this.side ? courseUrl(link.course, this.side) : lineUrl(link.line.pgn, this.side)}>Study ${link.line.title}</a>
@@ -962,7 +881,7 @@ export default class extends Controller {
   private async openMasterGame(line: BookLine, id: string, version: number) {
     const name = this.lesson?.title ?? line.name;
     const lineLink = lineUrl(line.pgn, this.side);
-    const crumbs = html`<a href=${this.shelfUrl(this.course ? 'courses' : 'library')}>${this.course ? 'Courses' : 'Opening library'}</a><span>/</span>
+    const crumbs = html`<a href=${coursesUrl(this.side)}>Courses</a><span>/</span>
       ${this.course ? html`<a href=${courseUrl(this.course, this.side)}>${this.course.name}</a><span>/</span>` : nothing}
       <a href=${lineLink}>${name}</a>`;
     const game = this.gamesFor(this.lesson ?? line).find(item => item.id === id);
@@ -1083,7 +1002,6 @@ export default class extends Controller {
     if (!p.next) {
       const rec = this.notebook.get(this.side, p.line.id)!;
       const misses = [...this.assisted].filter(i => i < p.steps.length).sort((a, b) => a - b);
-      const due = this.dueLines.find(line => line.id !== p.line.id);
       const recalled = !guided && !misses.length && !!this.course;
       const next = recalled ? this.nextCourseLine(this.course!) : undefined;
       const recalledTurns = p.totalTurns - misses.length;
@@ -1104,7 +1022,6 @@ export default class extends Controller {
           ${next ? next.opponentMove ? 'Practice ' + moveLabel(next.startPly, next.opponentMove) : 'Start main line' : 'View course progress'}</a>` : nothing}
           <button class=${round || recalled ? 'btn' : 'btn primary'} @click=${() => this.changeMode('recall')}>${guided ? 'Test from memory' : 'Retake test'}</button>
           ${guided ? html`<button class="text-button" @click=${() => this.changeMode('guided')}>Repeat Guided</button>` : nothing}
-          ${!guided && !this.course && due ? html`<a class="btn" href=${lineUrl(due.pgn, this.side) + '/test'}>Next due line</a>` : nothing}
           <button class="text-button" @click=${() => this.seek(p.ply)}>Line notes</button>
           <button class="text-button" @click=${() => this.explore(p)}>Play from here</button></div>
       </div>`;

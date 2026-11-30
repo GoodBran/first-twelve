@@ -1,11 +1,10 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { lineUrl } from '../core/openingPractice.ts';
-import type { StudyRecommendation, StudySource } from '../core/studyPlan.ts';
+import type { StudySource } from '../core/studyPlan.ts';
 import { moveNotation } from '../core/studyPlan.ts';
-import type { Color, MistakeCluster, ParsedGame, TimeClass, VariationReport } from '../core/types.ts';
+import type { Color, MistakeCluster, ParsedGame, VariationReport } from '../core/types.ts';
 import { formatEvalCp, getGameOutcome } from '../core/weaknessScorer.ts';
-import { renderStudyNext } from './studyNext.ts';
 
 export interface ReportRow {
   report: VariationReport;
@@ -15,13 +14,10 @@ export interface ReportRow {
 export interface ReportView {
   side: Color;
   counts: Record<Color, number>;
-  timeClasses: { id: TimeClass; label: string; active: boolean }[];
-  picks: StudyRecommendation[];
   rows: ReportRow[];
   analyzing: boolean;
   showAll: boolean;
   onSide: (side: Color) => void;
-  onTimeClass: (id: TimeClass) => void;
   onShowAll: () => void;
   onPlay: (report: VariationReport, mistake: MistakeCluster) => void;
 }
@@ -102,15 +98,12 @@ export function renderReport(view: ReportView): TemplateResult {
       <div class="side-switch" role="group" aria-label="Played as">${(['white', 'black'] as const).map(side => html`
         <button type="button" aria-pressed=${side === view.side} @click=${() => view.onSide(side)}>
           <i class=${side + '-stone'}></i>${sideName(side)} <small>${view.counts[side]}</small></button>`)}</div>
-      ${view.timeClasses.length > 1 ? html`<div class="time-switch" role="group" aria-label="Time controls">${view.timeClasses.map(tc => html`
-        <button type="button" aria-pressed=${tc.active} @click=${() => view.onTimeClass(tc.id)}>${tc.label}</button>`)}</div>` : nothing}
     </div>
     ${view.rows.length ? html`
-      <section class="study-next" aria-labelledby="study-next-title">${renderStudyNext(view.picks, view.side, view.analyzing)}</section>
       <section class="opening-list" aria-labelledby="opening-list-title">
-        <h2 id="opening-list-title">Every opening you played as ${sideName(view.side)} <small>${view.rows.length}</small></h2>
-        <p class="minor">Most urgent first. Open a row to see the costliest move, your games, and what to study.</p>
+        <h2 id="opening-list-title">Openings as ${sideName(view.side)} <small>${view.rows.length}</small></h2>
+        <p class="minor">Played at least 3 times, most frequent first.</p>
         <ol class="opening-rows">${repeat(rows, row => row.report.key, row => openingRow(row, view))}</ol>
         ${rows.length < view.rows.length ? html`<button class="btn small show-all" @click=${view.onShowAll}>Show all ${view.rows.length} openings</button>` : nothing}
-      </section>` : html`<p class="report-empty">No games as ${sideName(view.side)} in these time controls.</p>`}`;
+      </section>` : html`<p class="report-empty">${view.counts[view.side] ? 'No opening played at least 3 times as ' : 'No games as '}${sideName(view.side)}.</p>`}`;
 }

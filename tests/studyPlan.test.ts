@@ -26,7 +26,7 @@ const anderssen = '1. a3 e5 2. h3 d5 3. g3 Nf6';
 function reports(pgn: string[]): VariationReport[] {
   const { games } = parseChessComPgn(pgn.join('\n\n'), ecoMap);
   return buildVariationReports(games, 'Hero', new Map(), {
-    color: 'black', timeClasses: [], minGames: 1, searchQuery: '', sortBy: 'priority',
+    color: 'black', minGames: 1, searchQuery: '', sortBy: 'priority',
   });
 }
 

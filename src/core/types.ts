@@ -173,7 +173,6 @@ export interface VariationReport {
 
 export interface AnalysisFilters {
   color: Color;
-  timeClasses: TimeClass[];
   minGames: number;
   searchQuery: string;
   sortBy: 'priority' | 'evalDrop' | 'games' | 'winRate';
