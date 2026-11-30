@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
-import { chessFallbacks, playRecording } from "../../ui/chessRecordings.js";
+import { playBoardRecording } from "../../ui/chessRecordings.js";
 
 // Recorded chess effects and synthesized interface sounds share a Web Audio output stage.
 //
@@ -1264,7 +1264,6 @@ export default class extends Controller {
   // data-action="sound#toggleMute" on a button with data-sound-target="mute"
   toggleMute() {
     this.setMuted(!this.muted);
-    this.emit("toggle_on"); // Confirms sound is back; silent when we just muted
   }
 
   mute() {
@@ -1392,9 +1391,8 @@ export default class extends Controller {
           .trim()
           .replaceAll("-", "_");
     const resolved = resolve(key);
-    const chessCue = !custom && Object.hasOwn(chessFallbacks, resolved);
-    const recipeName = chessCue ? chessFallbacks[resolved] : resolved;
-    const recipe = custom || RECIPES[recipeName];
+    const chessCue = resolved === "move" || resolved === "capture";
+    const recipe = custom || RECIPES[resolved];
     if (!recipe) return; // Unknown names are ignored quietly
 
     // The same cue twice within 35 ms is never intentional (two listeners reacting to one gesture),
@@ -1403,7 +1401,7 @@ export default class extends Controller {
     if (now - (lastEmittedAt[resolved] ?? -Infinity) < 35) return;
     lastEmittedAt[resolved] = now;
     const gain = Number.isFinite(parseFloat(volume)) ? parseFloat(volume) : 1; // 0 means silent, not "unset"
-    const decibels = Number.isFinite(parseFloat(trim)) ? parseFloat(trim) : trimOf(recipeName);
+    const decibels = Number.isFinite(parseFloat(trim)) ? parseFloat(trim) : trimOf(resolved);
     const repetition = lightness(resolved);
     const level = () => clamp(this.globalVolume * this.volumeValue * gain) * repetition;
     if (level() === 0) return;
@@ -1412,22 +1410,14 @@ export default class extends Controller {
     // not queued, so a late page-load cue never surprises anyone.
     if (chessCue) this.latestChessCue = now;
     if (!synth.play((stage) => {
-      const strike = (buffer) => {
-        if (this.muted || (chessCue && this.latestChessCue !== now)) return;
-        if (!buffer) return voice(stage, recipe, level() * 10 ** (decibels / 20), parseFloat(pitch));
-
-        const gainNode = stage.context.createGain();
-        // Recordings are already mastered. Undo the synth's boost at the shared master.
-        gainNode.gain.value = level() / OUTPUT_GAIN;
-        const source = stage.context.createBufferSource();
-        source.buffer = buffer;
-        source.playbackRate.value = Number.isFinite(parseFloat(pitch)) ? Math.min(4, Math.max(0.25, parseFloat(pitch))) : 1;
-        source.connect(gainNode).connect(stage.master);
-        source.onended = () => { source.disconnect(); gainNode.disconnect(); };
-        source.start();
-      };
-      if (chessCue) playRecording(stage.context, resolved, strike);
-      else strike(null);
+      if (chessCue) {
+        playBoardRecording(stage, resolved, () => {
+          if (this.muted || this.latestChessCue !== now || performance.now() - now >= STALE_AFTER) return 0;
+          return level() / OUTPUT_GAIN;
+        });
+      } else if (!this.muted) {
+        voice(stage, recipe, level() * 10 ** (decibels / 20), parseFloat(pitch));
+      }
     })) return;
 
     this.echo(source);

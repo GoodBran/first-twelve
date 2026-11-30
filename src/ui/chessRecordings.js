@@ -1,40 +1,46 @@
-const files = import.meta.glob('../audio/*.mp3', { eager: true, import: 'default', query: '?url&no-inline' });
+import move from '../audio/move.wav?inline';
+import capture from '../audio/capture.wav?inline';
+
+const clips = { move, capture };
 const decoded = new Map();
+let active;
 
-// The live synth provides an immediate substitute on slow connections or a failed decode.
-export const chessFallbacks = {
-  move: 'move', minor: 'move', heavy: 'move', capture: 'capture', castle: 'capture',
-  check: 'notification', checkmate: 'done', promotion: 'bloom', success: 'success', retry: 'close',
-};
-
-export function playRecording(context, name, play) {
-  const url = files[`../audio/${name}.mp3`];
-  if (!url) return play(null);
-
-  let recording = decoded.get(url);
-  if (recording && !(recording instanceof Promise)) return play(recording);
-  if (!recording) {
-    recording = fetch(url).then(response => {
-      if (!response.ok) throw new Error(`Sound download failed (${response.status})`);
-      return response.arrayBuffer();
-    }).then(data => context.decodeAudioData(data)).then(buffer => {
-      decoded.set(url, buffer);
-      return buffer;
-    }).catch(() => {
-      decoded.delete(url);
+// These two short WAVs are bundled with the app, so the first move needs no download.
+function bufferFor(context, name) {
+  if (!decoded.has(name)) {
+    const base64 = clips[name].split(',')[1];
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    decoded.set(name, context.decodeAudioData(bytes.buffer).catch(() => {
+      decoded.delete(name);
       return null;
-    });
-    decoded.set(url, recording);
+    }));
   }
+  return decoded.get(name);
+}
 
-  // Only the first load can time out. A late download still warms the cache for the next move.
-  let delivered = false;
-  const timer = setTimeout(() => {
-    delivered = true;
-    play(null);
-  }, 90);
-  recording.then(buffer => {
-    clearTimeout(timer);
-    if (!delivered) play(buffer);
-  });
+export async function playBoardRecording(stage, name, volume) {
+  const { context, master } = stage;
+  const buffer = await bufferFor(context, name);
+  const level = volume();
+  if (!buffer || level <= 0) return;
+
+  // Scrubbing the scoresheet cuts the previous tap with a short fade.
+  const now = context.currentTime;
+  if (active) {
+    active.gain.gain.setValueAtTime(active.gain.gain.value, now);
+    active.gain.gain.linearRampToValueAtTime(0, now + 0.003);
+    active.source.stop(now + 0.003);
+  }
+  const source = context.createBufferSource();
+  const gain = context.createGain();
+  gain.gain.value = level;
+  source.buffer = buffer;
+  source.connect(gain).connect(master);
+  active = { source, gain };
+  source.onended = () => {
+    if (active?.source === source) active = undefined;
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start(now);
 }

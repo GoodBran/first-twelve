@@ -1,4 +1,3 @@
-import { playSound } from '../ui/sound.ts';
 import { buildOpeningTree, loadEcoEpdMap } from '../core/openingClassifier.ts';
 import { parseChessComPgn } from '../core/pgnParser.ts';
 import { clearLibrary, readLibrary, saveImportedGames, saveLibraryPlayer } from '../core/gameLibrary.ts';
@@ -331,7 +330,6 @@ export class AppStore extends EventTarget {
         this.analysisStatus = 'done';
         this.recomputeReports(!this.inspected);
         this.emit('analysis:status');
-        playSound('success');
       },
       onError: (err) => {
         this.analysisStatus = 'idle';

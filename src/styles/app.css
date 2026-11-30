@@ -576,6 +576,15 @@ cg-board square.oc.move-dest {
   width: 15px;
   height: 15px;
 }
+.footer-blog {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.footer-blog:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
 .workspace {
   padding-block: 30px 48px;
 }

@@ -24,7 +24,7 @@ import { openPlayOn } from '../core/playOn.ts';
 import { finishDrill, OpeningNotebook, progressPrefix, reviewLabel, type OpeningProgress, type StudyMode } from '../core/openingProgress.ts';
 import type { Color } from '../core/types.ts';
 import { store } from '../state/store.ts';
-import { playBoardMove, playSound } from '../ui/sound.ts';
+import { playBoardMove } from '../ui/sound.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
 type Shelf = 'courses' | 'library' | 'repertoire';
@@ -486,22 +486,13 @@ export default class extends Controller {
     const result = p.attempt(notation);
     if (result === 'correct') {
       this.feedback = ''; this.hint = false;
-      this.soundLessonMove(p);
+      playBoardMove(p.steps[p.ply - 1].san);
     } else {
-      if (result === 'different') {
-        this.assisted.add(p.ply);
-        playSound('retry');
-      }
+      if (result === 'different') this.assisted.add(p.ply);
       this.feedback = result === 'illegal' ? 'Select a highlighted destination for your piece.' : 'That move is legal. This line takes a different path. Try again.';
     }
     this.checkpoint(!p.next);
     this.updateLesson();
-  }
-
-  private soundLessonMove(p: LinePractice) {
-    const san = p.steps[p.ply - 1].san;
-    if (!p.next && !san.endsWith('#')) playSound('success');
-    else playBoardMove(san);
   }
 
   private updateLesson() {
@@ -531,7 +522,7 @@ export default class extends Controller {
       this.replyTimer = window.setTimeout(() => {
         if (p !== this.practice) return;
         p.playReply();
-        this.soundLessonMove(p);
+        playBoardMove(p.steps[p.ply - 1].san);
         this.checkpoint(!p.next);
         this.updateLesson();
       }, replyPauseMs);

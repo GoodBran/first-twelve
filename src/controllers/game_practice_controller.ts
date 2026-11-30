@@ -17,7 +17,7 @@ import { readPracticeMove } from '../core/openingPractice.ts';
 import type { ParsedGame } from '../core/types.ts';
 import { StockfishWorkerClient } from '../engine/stockfishWorker.ts';
 import { store } from '../state/store.ts';
-import { playBoardMove, playSound } from '../ui/sound.ts';
+import { playBoardMove } from '../ui/sound.ts';
 import { gradeMove, qualityFromLoss, type MoveQuality } from '../core/moveQuality.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
 
@@ -400,7 +400,7 @@ export default class extends Controller {
 
   private nextRound() {
     const next = this.deck.find(lesson => !this.results.has(lesson.id));
-    if (!next) { playSound('success'); this.finishSet(); return; }
+    if (!next) { this.finishSet(); return; }
     this.selection = next.id;
     this.start(next);
     if (this.games.length) this.refresh();
