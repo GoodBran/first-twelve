@@ -27,6 +27,7 @@ import { store } from '../state/store.ts';
 import { playBoardMove } from '../ui/sound.ts';
 import { celebrate } from '../ui/celebrate.ts';
 import { boardQuality, qualityBadge } from '../ui/moveQuality.ts';
+import { lineGames, loadMasterGames, type LineGame, type MasterGameData } from '../core/masterGames.ts';
 
 type Shelf = 'courses' | 'library' | 'repertoire';
 const shelves: Record<Shelf, string> = { courses: 'Courses', library: 'Opening library', repertoire: 'My repertoire' };
@@ -50,6 +51,7 @@ export default class extends Controller {
   private firstMoves: string[] = [];
   private firstMove = '';
   private referenceChapters = new Map<string, OpeningChapter>();
+  private masterGames: MasterGameData = { games: {}, lines: {} };
   private lessons = new Map<string, { course: AttackingCourse; line: CourseStudyLine }>();
   private lesson?: CourseStudyLine;
   private notePly?: number;
@@ -144,8 +146,9 @@ export default class extends Controller {
     if (!this.library.length) {
       render(html`<p class="school-message" role="status">Loading the opening library…</p>`, this.viewTarget);
       try {
-        this.loading ??= Promise.all([store.ensureEcoMap(), import('../core/attackingCourses.ts'), import('../core/openingCourses.ts')])
-          .then(([map, { attackingCourses, attackingLines }, { referenceCourses, modelGameLines }]) => {
+        this.loading ??= Promise.all([store.ensureEcoMap(), import('../core/attackingCourses.ts'), import('../core/openingCourses.ts'), loadMasterGames()])
+          .then(([map, { attackingCourses, attackingLines }, { referenceCourses, modelGameLines }, masterGames]) => {
+            this.masterGames = masterGames;
             this.library = buildLibrary(map, modelGameLines, attackingLines);
             this.byId = new Map(this.library.map(line => [line.id, line]));
             this.courseIndex = indexCourses(attackingCourses);
@@ -302,6 +305,7 @@ export default class extends Controller {
         ${[...further].map(([parent, replies]) => html`<details class="course-followups" ?open=${!!next?.continuationOf && next.continuationOf === parent}>
           <summary><span>${parent}</span><small>${replies.length} ${replies.length === 1 ? 'line' : 'lines'}</small></summary>
           ${this.lineRows(replies)}</details>`)}` : nothing}
+      ${this.masterGameList(this.gamesFor(chapter), chapter.pgn, 'Master games in the main line')}
       <div class="course-extras"><details class="course-positions"><summary>Main-line key positions</summary>
       <ol class="course-outline critical-positions">${chapter.moments.map(({ ply, note }) => html`<li><a href=${link + '/at/' + ply}>
         <strong>${moveLabel(ply - 1, p.steps[ply - 1].san)}</strong><div><p>${note}</p></div>
@@ -720,8 +724,32 @@ export default class extends Controller {
         <ul>${branches.map(({ san, line }) => html`<li><a href=${lineUrl(line.pgn, this.side) + '/at/' + (ply + 1)}>
           <b>${moveLabel(ply, san)}</b> ${line.name}</a></li>`)}</ul></details>` : nothing}
       <div class="lesson-actions">${this.explorationActions(p)}</div>
+      ${this.masterGameList(this.gamesFor(this.lesson ?? p.line), p.line.pgn, this.lesson?.continuationOf ? 'Master games in ' + this.lesson.continuationOf : 'Master games in this line')}
       ${chapter?.modelGame ? html`<a class="lesson-source" href=${chapter.modelGame.url} target="_blank" rel="noreferrer">${chapter.modelGame.name} · FIDE game report</a>` : nothing}
     </div>`;
+  }
+
+  /** Games recorded for a study line; follow-up lines share the games of the reply they extend. */
+  private gamesFor(line: { pgn: string; continuationOf?: string }) {
+    const parent = line.continuationOf && this.course
+      ? courseStudyLines(this.course).find(other => !other.continuationOf && other.title === line.continuationOf) : undefined;
+    return lineGames(this.masterGames, lineId((parent ?? line).pgn));
+  }
+
+  private masterGameList(games: LineGame[], pgn: string, heading: string) {
+    if (!games.length) return nothing;
+    const moves = lineId(pgn).split('~');
+    const reached = (follows: number) => follows >= moves.length ? 'Reached the end of this line'
+      : follows ? 'Followed this line to ' + moveLabel(follows - 1, moves[follows - 1]) : 'Reached this position by transposition';
+    return html`<section class="master-games" aria-label=${heading}><h3>${heading}</h3>
+      <ol>${games.map(game => html`<li><a href=${game.url} target="_blank" rel="noreferrer">
+        <span class="master-game-players"><span><b>${game.white}</b> <small>${game.whiteElo}</small></span>
+          <span class="master-game-result">${game.result}</span>
+          <span><b>${game.black}</b> <small>${game.blackElo}</small></span></span>
+        <span class="master-game-info">${[game.event, game.year, game.moves + ' moves'].filter(Boolean).join(' · ')}</span>
+        <span class="master-game-info">${reached(game.follows)} · Replay on Lichess<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></span>
+      </a></li>`)}</ol>
+      <p class="minor">Highest-rated games from the Lichess masters database.</p></section>`;
   }
 
   private explorationActions(p: LinePractice) {

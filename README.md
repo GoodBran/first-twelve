@@ -22,7 +22,7 @@ pnpm sync:stockfish
 pnpm dev
 ```
 
-Run `pnpm test` for tests or `pnpm build` for a production build. Pushes to `main` run the [Cloudflare deployment workflow](.github/workflows/deploy.yml).
+Run `pnpm test` for tests or `pnpm build` for a production build. Run `pnpm build:games` to refresh the master games linked to each course variation from the Lichess masters database. Pushes to `main` run the [Cloudflare deployment workflow](.github/workflows/deploy.yml).
 
 ## Credits
 

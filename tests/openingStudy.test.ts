@@ -279,3 +279,23 @@ describe('opening recall schedule', () => {
     expect(rec).toMatchObject({ interval: 0, cleanRuns: 3, due: today + day + 1000 });
   });
 });
+
+describe('master games for course variations', async () => {
+  const { lineGames } = await import('../src/core/masterGames.ts');
+  const data = (await import('../src/core/courses/masterGames.json')).default as unknown as import('../src/core/masterGames.ts').MasterGameData;
+
+  it('links real master games to every course main line and most opponent replies', () => {
+    const variations = attackingCourses.flatMap(course => courseStudyLines(course).filter(line => !line.continuationOf));
+    for (const course of attackingCourses) expect(lineGames(data, lineId(course.chapter.pgn)).length, course.name).toBeGreaterThan(0);
+    const covered = variations.filter(line => data.lines[lineId(line.pgn)]?.length);
+    expect(covered.length / variations.length).toBeGreaterThan(0.9);
+    for (const line of covered) {
+      const plies = lineId(line.pgn).split('~').length;
+      for (const game of lineGames(data, lineId(line.pgn))) {
+        expect(game.white && game.black && game.year, game.id).toBeTruthy();
+        expect(game.follows).toBeLessThanOrEqual(plies);
+        expect(game.url).toMatch(/^https:\/\/lichess\.org\/\w{8}$/);
+      }
+    }
+  });
+});
