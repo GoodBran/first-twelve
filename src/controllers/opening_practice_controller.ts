@@ -80,6 +80,7 @@ export default class extends Controller {
   private courseIndex: ReturnType<typeof indexCourses> = [];
   private firstMoves: string[] = [];
   private firstMove = '';
+  private reply = '';
   private referenceChapters = new Map<string, OpeningChapter>();
   private masterGames: MasterGameData = { games: {}, lines: {} };
   private courses: AttackingCourse[] = [];
@@ -206,7 +207,7 @@ export default class extends Controller {
     }
     if (version !== this.routeVersion) return;
     if (!section || ['courses', 'repertoire', 'library', 'immortal'].includes(section)) {
-      this.query = this.firstMove = '';
+      this.query = this.firstMove = this.reply = '';
       this.allCourses = section === 'courses' && action === 'all';
       this.course = section === 'courses' && action ? this.courseIndex.find(({ course }) => courseSlug(course) === action)?.course : undefined;
       if (this.course && branchPly === 'play') {
@@ -447,14 +448,27 @@ export default class extends Controller {
   }
 
   private renderCourses(index: ReturnType<typeof indexCourses>) {
-    const matches = findCourses(index, this.query, this.firstMove, this.side);
+    const opening = this.firstMove && this.reply ? this.firstMove + '~' + this.reply : this.firstMove;
+    const matches = findCourses(index, this.query, opening, this.side);
+    const replyCounts = new Map<string, number>();
+    for (const { openings } of this.firstMove ? this.courseIndex : []) {
+      for (const key of openings) {
+        const [first, reply] = key.split('~');
+        if (reply && first === this.firstMove) replyCounts.set(reply, (replyCounts.get(reply) ?? 0) + 1);
+      }
+    }
+    const replies = [...replyCounts].sort((a, b) => b[1] - a[1]).map(([san]) => san);
     return html`<div class="course-filters">
       <label>Find a course<input type="search" placeholder="Course, variation, or ECO code" .value=${live(this.query)}
         @input=${(event: Event) => { this.query = (event.currentTarget as HTMLInputElement).value; this.renderCourseIndex(); }}></label>
       <label>First move<select @change=${(event: Event) => {
-        this.firstMove = (event.currentTarget as HTMLSelectElement).value; this.renderCourseIndex();
+        this.firstMove = (event.currentTarget as HTMLSelectElement).value; this.reply = ''; this.renderCourseIndex();
       }}><option value="" .selected=${!this.firstMove}>All first moves</option>${this.firstMoves.map(san =>
         html`<option value=${san} .selected=${san === this.firstMove}>1. ${san}</option>`)}</select></label>
+      <label>Reply<select ?disabled=${!this.firstMove} @change=${(event: Event) => {
+        this.reply = (event.currentTarget as HTMLSelectElement).value; this.renderCourseIndex();
+      }}><option value="" .selected=${!this.reply}>All replies</option>${replies.map(san =>
+        html`<option value=${san} .selected=${san === this.reply}>1… ${san}</option>`)}</select></label>
       <span role="status">${matches.length} ${matches.length === 1 ? 'course' : 'courses'}</span>
     </div>
     ${matches.length ? html`<div class="course-grid">${matches.map(({ course, lesson }) => {
@@ -467,7 +481,7 @@ export default class extends Controller {
             aria-label=${lesson ? 'Practice ' + lesson.title : course.name + ' main line'}>${lesson ? 'Practice ' + lesson.title : 'Main line'}</a>
             <small>${recalled ? recalled + ' / ' + lines.length + ' recalled' : lines.length + ' study lines'}</small>${this.starButton(course)}</div></article>`;
       })}</div>` : html`<div class="school-message"><h3>No matching courses</h3>
-        <button class="btn small" @click=${() => { this.firstMove = this.query = ''; this.renderCourseIndex();
+        <button class="btn small" @click=${() => { this.firstMove = this.reply = this.query = ''; this.renderCourseIndex();
           this.viewTarget.querySelector<HTMLInputElement>('.course-filters input')?.focus(); }}>Clear filters</button></div>`}`;
   }
 

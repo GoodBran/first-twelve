@@ -35,6 +35,16 @@ describe('opening courses and continuations', () => {
     expect(findCourses(catalog, line.eco, 'e4').some(match => match.course === soltis.course)).toBe(true);
     expect(findCourses(catalog, 'Soltis', 'd4')).toEqual([]);
   });
+  it('filters courses by the first two moves and links side lines that start with them', () => {
+    const catalog = indexCourses(attackingCourses);
+    const sicilians = findCourses(catalog, '', 'e4~c5').map(match => match.course.name);
+    expect(sicilians).toContain('Najdorf Sicilian');
+    expect(sicilians).not.toContain('Italian Game');
+    expect(findCourses(catalog, '', 'e4~c5').length).toBeLessThan(findCourses(catalog, '', 'e4').length);
+    const english = findCourses(catalog, '', 'c4~e5', 'white').find(match => match.course.name === 'English Opening')!;
+    expect(english.lesson?.pgn.replace(/\d+\.\s*/g, '').split(/\s+/).slice(0, 2)).toEqual(['c4', 'e5']);
+    expect(findCourses(catalog, '', 'd4~d5').some(match => match.course.name === 'Grünfeld Defense')).toBe(false);
+  });
   it('starts every attacking course at a critical position and trains both sides from there', () => {
     expect(attackingCourses.map(c => c.name).sort()).toEqual(referenceCourses.map(c => c.name).sort());
     expect(new Set(attackingCourses.map(c => c.chapter.pgn)).size).toBe(attackingCourses.length);
