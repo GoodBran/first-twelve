@@ -28,6 +28,8 @@
   --radius-lg: 12px;
   --board-light: #e7ebf7;
   --board-dark: #6f86c9;
+  --board-ink: #24376d;
+  --board-coord: #1d263e;
   --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --display: 'Barlow Condensed', Impact, 'Arial Narrow', sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -38,23 +40,27 @@
 }
 .dark {
   color-scheme: dark;
-  --paper: #0b0e1f;
-  --surface: #141936;
-  --ink: #eef1ff;
-  --muted: #a4abcc;
-  --line: #283058;
-  --wash: #1b2145;
-  --sidebar: #0f1329;
-  --stage: #070917;
-  --accent: #5c9dff;
-  --accent-hover: #8db9ff;
-  --on-accent: #061230;
-  --active: #1c2a5a;
-  --pop: #ff5fa2;
-  --on-pop: #2a0414;
+  /* Slate green: green-gray surfaces, a mint accent and an amber pop.
+     Every text pair clears 4.5:1 on paper, surface, wash and active. */
+  --paper: #0e1413;
+  --surface: #162020;
+  --ink: #e7f0ed;
+  --muted: #9cb1aa;
+  --line: #273633;
+  --wash: #1b2826;
+  --sidebar: #111917;
+  --stage: #080d0c;
+  --accent: #4fc79a;
+  --accent-hover: #7ad9b4;
+  --on-accent: #04241a;
+  --active: #17372d;
+  --pop: #ffb454;
+  --on-pop: #2a1800;
   --danger: #ff8f8f;
-  --board-light: #dfe5f7;
-  --board-dark: #5a73bd;
+  --board-light: #e4ead6;
+  --board-dark: #6f9363;
+  --board-ink: #1f3d2c;
+  --board-coord: #1a2a22;
   --shadow: 0 1px 2px rgb(0 0 0 / 45%);
 }
 
@@ -416,16 +422,16 @@ cg-board square.selected {
   background-color: #edc554b3;
 }
 cg-board square.move-dest {
-  background: radial-gradient(#24376d85 23%, transparent 25%);
+  background: radial-gradient(color-mix(in srgb, var(--board-ink) 52%, transparent) 23%, transparent 25%);
 }
 cg-board square.oc.move-dest {
-  background: radial-gradient(transparent 66%, #24376dab 68%);
+  background: radial-gradient(transparent 66%, color-mix(in srgb, var(--board-ink) 67%, transparent) 68%);
 }
 .cg-wrap coords {
   font-family: var(--mono);
   font-size: 0.65rem;
   font-weight: 700;
-  color: #1d263e;
+  color: var(--board-coord);
 }
 .cg-wrap coords.files { left: 0; bottom: 1px; height: auto; line-height: 1; text-align: right; }
 .cg-wrap coords.files coord { flex: 1 1 0; padding-right: 2px; }
