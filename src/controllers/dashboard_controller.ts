@@ -1,6 +1,14 @@
 import { Controller } from '@hotwired/stimulus';
 import { nothing, render } from 'lit-html';
+import { OpeningNotebook, progressChanged } from '../core/openingProgress.ts';
 import { openPlayOn } from '../core/playOn.ts';
+import {
+  auditGamesBySlot,
+  getPreset,
+  loadRepertoireState,
+  REPERTOIRE_EVENT,
+  resolveRepertoire,
+} from '../core/repertoire.ts';
 import { buildLineIndex, studyLinesFor, studySource, type TrieNode } from '../core/studyPlan.ts';
 import type { Color, MistakeCluster, VariationReport } from '../core/types.ts';
 import { store } from '../state/store.ts';
@@ -13,15 +21,21 @@ export default class DashboardController extends Controller {
 
   private lineIndexes?: Record<Color, TrieNode>;
   private loadingCourses?: Promise<void>;
+  private notebook = new OpeningNotebook();
   private showAll = false;
 
-  private refresh = () => this.renderReport();
+  private refresh = () => {
+    this.notebook.reload();
+    this.renderReport();
+  };
   private gamesChanged = () => {
     this.showAll = false;
     this.renderReport();
   };
 
   connect(): void {
+    window.addEventListener(REPERTOIRE_EVENT, this.refresh);
+    window.addEventListener(progressChanged, this.refresh);
     store.addEventListener('games:changed', this.gamesChanged);
     store.addEventListener('filters:changed', this.refresh);
     store.addEventListener('reports:updated', this.refresh);
@@ -30,6 +44,8 @@ export default class DashboardController extends Controller {
   }
 
   disconnect(): void {
+    window.removeEventListener(REPERTOIRE_EVENT, this.refresh);
+    window.removeEventListener(progressChanged, this.refresh);
     store.removeEventListener('games:changed', this.gamesChanged);
     store.removeEventListener('filters:changed', this.refresh);
     store.removeEventListener('reports:updated', this.refresh);
@@ -53,10 +69,14 @@ export default class DashboardController extends Controller {
     }
     const side = store.filters.color;
     const index = this.lineIndexes?.[side];
+    const repState = loadRepertoireState();
+    const audits = store.playerName ? auditGamesBySlot(store.games, store.playerName) : undefined;
+    const slots = resolveRepertoire(repState, this.notebook, audits).filter(item => item.slot.side === side);
     render(renderReport({
       side,
       counts: { white: store.getColorSummary('white').count, black: store.getColorSummary('black').count },
       rows: store.reports.map(report => ({ report, ...(index ? { source: studySource(report, index) } : {}) })),
+      repertoireAudit: { playbookName: getPreset(repState.playbookId).name, slots },
       analyzing: store.analysisStatus === 'running',
       showAll: this.showAll,
       onSide: color => { this.showAll = false; store.updateFilters({ color }); },

@@ -1,6 +1,7 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { lineUrl } from '../core/openingPractice.ts';
+import type { ResolvedSlot } from '../core/repertoire.ts';
 import type { StudySource } from '../core/studyPlan.ts';
 import { moveNotation } from '../core/studyPlan.ts';
 import type { Color, MistakeCluster, ParsedGame, VariationReport } from '../core/types.ts';
@@ -15,6 +16,7 @@ export interface ReportView {
   side: Color;
   counts: Record<Color, number>;
   rows: ReportRow[];
+  repertoireAudit?: { playbookName: string; slots: ResolvedSlot[] };
   analyzing: boolean;
   showAll: boolean;
   onSide: (side: Color) => void;
@@ -92,6 +94,38 @@ function openingRow({ report, source }: ReportRow, view: ReportView): TemplateRe
   </details></li>`;
 }
 
+function auditStrip(view: ReportView): TemplateResult | typeof nothing {
+  const audit = view.repertoireAudit;
+  if (!audit?.slots.length) return nothing;
+  return html`
+    <section class="rep-audit-strip" aria-labelledby="rep-audit-title">
+      <div class="rep-audit-head">
+        <h2 id="rep-audit-title">Playbook audit · ${audit.playbookName} (${sideName(view.side)})</h2>
+        <a href="/">Edit on Coverage Map →</a>
+      </div>
+      <div class="rep-audit-cards">
+        ${audit.slots.map(item => {
+          const stats = item.audit
+            ? `${plural(item.audit.games, 'game')} · ${Math.round((item.audit.scoreRate ?? 0) * 100)}% score`
+            : 'No games in this import yet';
+          const badge = item.readiness === 'mastered' ? 'Learned' : item.readiness === 'learning' ? 'In progress' : 'Not learned';
+          return html`
+            <div class=${'rep-audit-slot is-' + item.readiness}>
+              <div class="rep-audit-slot-top">
+                <span>${item.slot.branchLabel}</span>
+                <span class=${'rep-badge is-' + item.readiness}>${badge}</span>
+              </div>
+              <strong>${item.pack.name}</strong>
+              <small>${stats}</small>
+              <a href=${lineUrl(item.pack.chapters[0].pgn, item.slot.side)}>Study line →</a>
+            </div>
+          `;
+        })}
+      </div>
+    </section>
+  `;
+}
+
 export function renderReport(view: ReportView): TemplateResult {
   const rows = view.showAll ? view.rows : view.rows.slice(0, PREVIEW_ROWS);
   return html`<div class="report-toolbar">
@@ -99,6 +133,7 @@ export function renderReport(view: ReportView): TemplateResult {
         <button type="button" aria-pressed=${side === view.side} @click=${() => view.onSide(side)}>
           <i class=${side + '-stone'}></i>${sideName(side)} <small>${view.counts[side]}</small></button>`)}</div>
     </div>
+    ${auditStrip(view)}
     ${view.rows.length ? html`
       <section class="opening-list" aria-labelledby="opening-list-title">
         <h2 id="opening-list-title">Openings as ${sideName(view.side)} <small>${view.rows.length}</small></h2>

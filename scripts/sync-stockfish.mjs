@@ -1,9 +1,10 @@
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const srcDir = join(root, 'node_modules', 'stockfish', 'src');
+const pkgDir = join(root, 'node_modules', 'stockfish');
+const srcDir = existsSync(join(pkgDir, 'bin')) ? join(pkgDir, 'bin') : join(pkgDir, 'src');
 const outDir = join(root, 'public', 'stockfish');
 
 mkdirSync(outDir, { recursive: true });

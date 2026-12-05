@@ -21,6 +21,7 @@ export interface OpeningProgress {
 
 export const progressPrefix = 'first-twelve.opening-study.v1:';
 export const courseStarPrefix = 'first-twelve.course-star.v1:';
+export const progressChanged = 'opening:progress';
 const intervals = [1, 3, 7, 14, 30];
 const day = 86_400_000;
 
@@ -86,6 +87,7 @@ export class OpeningNotebook {
       if (starred) localStorage.setItem(key, '1');
       else localStorage.removeItem(key);
     } catch { this.persistent = false; }
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(progressChanged));
   }
 
   get(side: Color, id: string) {
@@ -100,6 +102,7 @@ export class OpeningNotebook {
     entry.updated = Date.now();
     this.entries.set(key, entry);
     try { localStorage.setItem(key, JSON.stringify(entry)); } catch { this.persistent = false; }
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(progressChanged));
     return entry;
   }
 }

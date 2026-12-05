@@ -7,8 +7,22 @@ import { parseFen } from 'chessops/fen';
 import type { Setup } from 'chessops/setup';
 import { parseSquare } from 'chessops/util';
 
-export const replyPauseMs = 1200;
-const travelMs = 340;
+export const replyPauseMs = 450;
+const travelMs = 200;
+let nextBoardId = 0;
+
+function uniqueBrushes(id: number): NonNullable<NonNullable<Config['drawable']>['brushes']> {
+  return {
+    green: { key: `g-${id}`, color: '#15781B', opacity: 1, lineWidth: 10 },
+    red: { key: `r-${id}`, color: '#882020', opacity: 1, lineWidth: 10 },
+    blue: { key: `b-${id}`, color: '#003088', opacity: 1, lineWidth: 10 },
+    yellow: { key: `y-${id}`, color: '#e68f00', opacity: 1, lineWidth: 10 },
+    paleBlue: { key: `pb-${id}`, color: '#003088', opacity: 0.4, lineWidth: 15 },
+    paleGreen: { key: `pg-${id}`, color: '#15781B', opacity: 0.4, lineWidth: 15 },
+    paleRed: { key: `pr-${id}`, color: '#882020', opacity: 0.4, lineWidth: 15 },
+    paleGrey: { key: `pgr-${id}`, color: '#4a4a4a', opacity: 0.35, lineWidth: 15 },
+  };
+}
 
 type Frame = Pick<Config, 'fen' | 'lastMove'>;
 
@@ -49,9 +63,16 @@ export function motionBoard(host: HTMLElement, config: Config): Api {
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
   const animation = () => ({ enabled: !preference.matches, duration: travelMs });
   host.style.setProperty('--piece-travel', travelMs + 'ms');
+  const boardId = ++nextBoardId;
+  const brushes = uniqueBrushes(boardId);
   // Chessground rounds each square to device pixels. Share the actual board size with its overlay.
-  const board = Chessground(host, { addDimensionsCssVarsTo: host.parentElement ?? undefined, ...config,
-    animation: animation(), highlight: highlight(config) });
+  const board = Chessground(host, {
+    addDimensionsCssVarsTo: host.parentElement ?? undefined,
+    ...config,
+    drawable: { ...config.drawable, brushes: { ...brushes, ...config.drawable?.brushes } },
+    animation: animation(),
+    highlight: highlight(config),
+  });
   let frame: Frame = config;
   const motionChanged = () => {
     board.state.animation.current = undefined;

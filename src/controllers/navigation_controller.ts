@@ -3,7 +3,7 @@ import { store } from '../state/store.ts';
 import { pageFor, routeChange } from '../ui/router.ts';
 
 const titles = {
-  home: 'First Twelve · Opening trainer',
+  home: 'First Twelve · Opinionated opening playbook',
   loading: 'My openings · First Twelve',
   analysis: 'My openings · First Twelve',
   'empty-analysis': 'My openings · First Twelve',

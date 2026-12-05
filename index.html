@@ -21,14 +21,14 @@
       html[data-route-pending] #main-content > :not(.route-loading, .play-on) { display: none !important; }
       html[data-route-pending] body:not(.playing-on) .route-loading { display: block; padding-block: 2rem; }
     </style>
-    <title>First Twelve · Opening trainer</title>
+    <title>First Twelve · Opinionated opening playbook</title>
     <meta name="application-name" content="First Twelve" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#162020" media="(prefers-color-scheme: dark)" />
     <link rel="preload" href="/fonts/barlow-condensed-black.woff" as="font" type="font/woff" crossorigin />
     <meta
       name="description"
-      content="Learn chess openings move by move, test them from memory, and see which openings in your own games need study."
+      content="An opinionated chess opening playbook covering every common opponent reply—learn lines move by move, patch gaps, and audit against your real games."
     />
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
@@ -115,10 +115,6 @@
         <a class="brand" href="/" aria-label="First Twelve home">
           <span class="brand-flag" aria-hidden="true"></span><span>First Twelve</span>
         </a>
-        <nav class="site-nav" aria-label="Main">
-          <a href="/openings" data-site-nav="openings">Courses</a>
-          <a href="/analysis" data-site-nav="analysis" data-action="import#reviewMyOpenings">My openings</a>
-        </nav>
         <div class="appearance-tools">
           <button
             type="button"
@@ -149,23 +145,8 @@
     <main class="shell" id="main-content" tabindex="-1">
       <p class="route-loading" role="status">Loading your study…</p>
       <div class="study-shell" data-navigation-target="desk" data-controller="dashboard">
-      <div class="start-page" data-navigation-target="landing">
-        <section class="front-page home-hero" aria-labelledby="welcome-title">
-          <div class="hero-copy">
-            <p class="hero-eyebrow">Opening trainer</p>
-            <h1 id="welcome-title" tabindex="-1">Own your first twelve moves.</h1>
-            <p class="hero-lead">Learn opening lines move by move, then test them from memory. Bring your games and see which openings you face most, where you lose points, and what to study next.</p>
-            <a class="btn primary play-position" href="/openings">Browse courses <span aria-hidden="true">→</span></a>
-            <nav class="home-paths" aria-label="More ways to start">
-              <a href="/analysis" data-action="import#reviewMyOpenings">Find what to study from my games</a>
-              <button type="button" data-action="import#loadSampleGames" data-import-target="busyButton">Try sample games</button>
-            </nav>
-          </div>
-          <div class="hero-photo">
-            <img src="/tournament-knight.webp" width="1260" height="840" fetchpriority="high"
-              alt="An ivory knight stands over a fallen cobalt queen." />
-          </div>
-        </section>
+      <div class="start-page" data-navigation-target="landing" data-controller="repertoire">
+        <div data-repertoire-target="mount"></div>
         <div hidden data-import-target="homeSlot">
             <section
               class="import-card"
@@ -364,10 +345,10 @@
     </dialog>
     <footer class="shell page-footer">
       <span
-        ><svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>Analysis stays on your
+        ><svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>Runs locally on your
         device</span
       ><span
-        ><svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>Stockfish 17.1</span
+        ><svg class="icon" aria-hidden="true"><use href="#i-chip" /></svg>Stockfish 19</span
       >
       <a class="footer-blog" href="https://goodbran.com/">Good Bran blog <span aria-hidden="true">↗</span></a>
     </footer>
